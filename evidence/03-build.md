@@ -123,3 +123,31 @@ All test records were synthetic. No credentials, confirmation tokens, or confide
 | Owner-reported Phase 4 manual verification | The project owner reports successfully applying the Phase 4 database migration; looking up DOI `[public DOI redacted]` live through Crossref; retrieving metadata for “Example article title,” *Example Journal*, 2015; confirming and populating metadata; creating and listing a citation; rejecting a duplicate DOI; and editing and deleting a citation. These are owner-reported outcomes, not independently reproduced in this run. Other live scenarios remain unverified. |
 
 No credentials or confidential manuscript content were added. Automated citation records are synthetic; Crossref responses in tests are mocked. Existing Phase 1, Phase 2, and Phase 3 evidence above is retained. Phase 5 work was not started. No commit or push was made.
+
+## Phase 5 — Journal Submission Tracking (2026-12-01)
+
+### Work completed
+
+- Re-read `AGENTS.md`, `docs/02-plan.md`, and the complete existing build evidence. Read the installed Next.js Route Handler guide before adding API routes. Kept scope to journal submission tracking; reviewer AI and Phase 6 work were not started.
+- Connected the Submissions page to the existing Supabase `submissions` table. The Phase 2 schema already provides manuscript association, journal name, version, submission/decision/expected-decision/revision dates, the seven planned statuses, timestamp triggers, cascade behavior, and owner-scoped RLS, so no additional migration was needed.
+- Added authenticated same-origin list/create/update/delete endpoints using the request-scoped Supabase client and verified session claims. Queries are scoped through the owned manuscript relationship; writes rely on the existing `submissions` RLS policy. No service-role client or owner identifier from the request body is used.
+- Added manuscript-linked submission forms and cards with journal/version, status, submission date, expected decision date, decision date, and revision deadline. Added a visual Planned → Submitted → Under review → Revision requested workflow with Accepted, Rejected, and Withdrawn terminal states.
+- Added journal/version search, manuscript and status filters, and sorting by update, journal, status, and each date in ascending or descending order. Added loading, empty, success, and error states, confirmation before deletion, and responsive styling consistent with the existing purple-white theme.
+- Added Zod input/filter validation for required journal/manuscript fields, allowed statuses, real calendar dates, and chronological submission/decision/revision dates. Added unit tests and synthetic PGlite integration coverage for submission CRUD, date persistence, manuscript association, RLS visibility, and cascade deletion of linked comments/tasks.
+- Updated `README.md` with submission behavior and manual live verification steps.
+
+### Verification performed
+
+| Check | Result |
+|---|---|
+| `npm test` | Passed: 4 files, 27 tests (18 unit tests and 9 PGlite integration tests). Submission records and identities are synthetic; no hosted Supabase request was made by the test suite. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed. Next.js emitted dynamic `/submissions`, `/api/submissions`, and `/api/submissions/[id]` routes alongside existing application routes. |
+| Live Supabase verification | Not performed in this phase turn. A manual checklist using a dedicated test project and synthetic manuscript/submission records is in `README.md`. Hosted authentication, live RLS behavior, and the UI workflow remain unverified. |
+
+Earlier Phase 1–4 evidence and limitations are preserved above. No live submission scenario is claimed as passed. No credentials or real manuscript data were added to evidence. Phase 6 was not started; no commit or push was made.
+
+### Owner-reported manual verification
+
+The project owner reports manually verifying submission creation and manuscript association; the visual submission status workflow; status changes from Submitted to Under review and Revision requested; revision deadline updates; search and manuscript/status filters; and submission deletion. These are owner-reported results and were not independently reproduced in this run. No other live scenario is claimed as verified.

@@ -99,6 +99,34 @@ describe("Phase 2 PostgreSQL schema and row-level security", () => {
     expect((await db.query("select id from public.projects where id = $1", [id])).rows).toHaveLength(0);
   });
 
+  it("supports authenticated submission CRUD, manuscript association, date fields, and dependent cleanup", async () => {
+    await assumeUser(userA);
+    const inserted = await db.query<{ id: string; project_id: string; journal_name: string; status: string; version_label: string; submitted_at: string; decision_due_at: string; decision_at: string; revision_due_at: string }>(
+      `insert into public.submissions (project_id, journal_name, status, version_label, submitted_at, decision_due_at, decision_at, revision_due_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8) returning id, project_id, journal_name, status, version_label, submitted_at, decision_due_at, decision_at, revision_due_at`,
+      [projectA, "Synthetic Journal CRUD", "submitted", "v1.1", "2026-06-02T12:00:00Z", "2026-07-15T12:00:00Z", null, null],
+    );
+    const record = inserted.rows[0]!;
+    expect(record).toMatchObject({ project_id: projectA, journal_name: "Synthetic Journal CRUD", status: "submitted", version_label: "v1.1" });
+    expect(new Date(record.submitted_at).toISOString()).toContain("2026-06-02");
+    expect(new Date(record.decision_due_at).toISOString()).toContain("2026-07-15");
+    await db.query("insert into public.reviewer_comments (submission_id, body) values ($1, $2)", [record.id, "Synthetic dependent reviewer note"]);
+    await db.query("insert into public.revision_tasks (submission_id, title) values ($1, $2)", [record.id, "Synthetic dependent revision task"]);
+    await db.query("update public.submissions set journal_name = $1, status = $2, decision_at = $3, revision_due_at = $4 where id = $5", ["Edited Synthetic Journal", "revision_requested", "2026-07-20T12:00:00Z", "2026-08-10T12:00:00Z", record.id]);
+    const edited = await db.query<{ journal_name: string; status: string; decision_at: string; revision_due_at: string }>("select journal_name, status, decision_at, revision_due_at from public.submissions where id = $1", [record.id]);
+    expect(edited.rows[0]).toMatchObject({ journal_name: "Edited Synthetic Journal", status: "revision_requested" });
+    expect(new Date(edited.rows[0]!.decision_at).toISOString()).toContain("2026-07-20");
+    expect(new Date(edited.rows[0]!.revision_due_at).toISOString()).toContain("2026-08-10");
+    await assumeUser(userB);
+    expect((await db.query("select id from public.submissions where id = $1", [record.id])).rows).toHaveLength(0);
+    expect((await db.query("delete from public.submissions where id = $1 returning id", [record.id])).rows).toHaveLength(0);
+    await assumeUser(userA);
+    await db.query("delete from public.submissions where id = $1", [record.id]);
+    expect((await db.query("select id from public.submissions where id = $1", [record.id])).rows).toHaveLength(0);
+    expect((await db.query("select id from public.reviewer_comments where submission_id = $1", [record.id])).rows).toHaveLength(0);
+    expect((await db.query("select id from public.revision_tasks where submission_id = $1", [record.id])).rows).toHaveLength(0);
+  });
+
   it("stores citations under their manuscript and rejects case-variant duplicate DOIs", async () => {
     await assumeUser(userA);
     const inserted = await db.query<{ id: string; project_id: string; title: string; authors: string; year: number; doi_check_status: string }>(

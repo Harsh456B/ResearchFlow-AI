@@ -1,5 +1,6 @@
-import { SectionPage } from "@/components/workspace";
+import { SubmissionManager } from "@/components/submissions";
+import { Workspace } from "@/components/workspace";
 
 export default function Page() {
-  return <SectionPage title="Submissions" description="Follow journal decisions, review rounds, and submission milestones." />;
+  return <Workspace active="Submissions"><SubmissionManager /></Workspace>;
 }

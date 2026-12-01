@@ -1,6 +1,6 @@
 # ResearchFlow AI
 
-A focused publication tracking workspace for an individual researcher. Build Phase 4 connects citation management to the Phase 2 Supabase database and provides explicit, server-side Crossref DOI lookup. Reviewer AI remains later work.
+A focused publication tracking workspace for an individual researcher. Build Phase 5 connects journal submission tracking to the Phase 2 Supabase database. Reviewer AI remains later work.
 
 ## Run locally
 
@@ -59,11 +59,17 @@ Open **Citations** to add, search, filter by manuscript, edit, or delete citatio
 
 For manual live verification, apply the `20261201120000_phase_4_citations.sql` migration to a dedicated development/test Supabase project, sign in, and create a synthetic manuscript if needed. Add one citation with the bibliographic fields and a DOI; confirm it appears under the selected manuscript, then edit, search/filter, and delete it. Try adding the same DOI again to that manuscript, including as a DOI URL or with different letter casing, and confirm it is rejected. For Crossref, check a known public DOI and inspect the returned status and fields; select **Use Crossref metadata**, review the populated form, and save only after confirming. Also try an invalid or unavailable DOI and confirm the record remains manually editable. Do not use confidential manuscript text or credentials for these checks. Live Supabase and Crossref verification should be recorded separately from automated test results.
 
+## Journal submission tracking
+
+Open **Submissions** to create, edit, list, search, filter, sort, or delete journal submission records. Each attempt belongs to one manuscript and records journal name, manuscript version, status, submission date, expected decision date, decision date, and revision deadline. The status workflow shows Planned → Submitted → Under review → Revision requested, followed by Accepted, Rejected, or Withdrawn as terminal outcomes. Dates are optional and checked for valid calendar values and chronological order. Deleting a submission cascades to its reviewer comments and revision tasks after confirmation. Requests use the signed-in Supabase session and the existing row-level security policy; no service-role client is used.
+
+For manual live verification, use a dedicated development/test Supabase project and a synthetic manuscript. Open **Submissions**, create a Planned record with journal, version, and dates; confirm it is linked to the selected manuscript and appears in the list and workflow. Edit its status through Submitted, Under review, Revision requested, then Accepted (or test Rejected and Withdrawn on separate records). Edit journal/version/dates, check search by journal and version, filter by manuscript and status, and sort by journal, status, and each date. Try a malformed date and dates out of chronological order and confirm the form shows a validation error. Delete a test submission after confirming the prompt. If verifying isolation, sign in as a second test account and confirm the first user's records are not listed or editable. Use only synthetic records and record live outcomes separately; automated tests do not verify a hosted Supabase session.
+
 ## Application structure
 
-- `src/app/` contains App Router pages, authenticated manuscript and citation API routes, auth actions, callback handling, and global styles.
-- `src/components/` contains shared workspace, auth, manuscript, and citation UI.
+- `src/app/` contains App Router pages, authenticated manuscript, citation, and submission API routes, auth actions, callback handling, and global styles.
+- `src/components/` contains shared workspace, auth, manuscript, citation, and submission UI.
 - `src/lib/supabase/` contains browser/server clients, public config, and server-side identity checks.
-- `src/lib/schemas/` contains Zod auth, manuscript, and citation validation. `src/lib/crossref/` contains the server-only DOI adapter.
-- `supabase/migrations/` contains versioned SQL; `tests/` covers schema/RLS, auth, manuscript, citation, and Crossref behavior.
-- Reviewer AI task drafting and submission/reviewer-comment/revision-task workflows remain future scope.
+- `src/lib/schemas/` contains Zod auth, manuscript, citation, and submission validation. `src/lib/crossref/` contains the server-only DOI adapter.
+- `supabase/migrations/` contains versioned SQL; `tests/` covers schema/RLS, auth, manuscript, citation, Crossref, and submission behavior.
+- Reviewer AI task drafting and reviewer-comment/revision-task workflows remain future scope.
