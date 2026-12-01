@@ -1,0 +1,99 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const userA = "00000000-0000-4000-8000-000000000001";
+const userB = "00000000-0000-4000-8000-000000000002";
+const projectA = "10000000-0000-4000-8000-000000000001";
+const projectB = "10000000-0000-4000-8000-000000000002";
+const submissionA = "20000000-0000-4000-8000-000000000001";
+const submissionB = "20000000-0000-4000-8000-000000000002";
+const commentA = "30000000-0000-4000-8000-000000000001";
+
+describe("Phase 2 PostgreSQL schema and row-level security", () => {
+  const db = new PGlite();
+
+  beforeAll(async () => {
+    await db.exec(`
+      create role anon;
+      create role authenticated;
+      create schema auth;
+      create table auth.users (id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+      $$;
+      insert into auth.users (id) values ('${userA}'), ('${userB}');
+    `);
+    const migration = await readFile(resolve(process.cwd(), "supabase/migrations/20261201000000_phase_2_schema.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(`
+      insert into public.projects (id, owner_id, title) values
+        ('${projectA}', '${userA}', 'Synthetic manuscript A'),
+        ('${projectB}', '${userB}', 'Synthetic manuscript B');
+      insert into public.submissions (id, project_id, journal_name) values
+        ('${submissionA}', '${projectA}', 'Synthetic Journal A'),
+        ('${submissionB}', '${projectB}', 'Synthetic Journal B');
+      insert into public."references" (project_id, title, doi) values ('${projectA}', 'Synthetic citation A', '10.1000/example-a');
+      insert into public.reviewer_comments (id, submission_id, body) values ('${commentA}', '${submissionA}', 'Synthetic reviewer comment.');
+      insert into public.revision_tasks (submission_id, reviewer_comment_id, title) values ('${submissionA}', '${commentA}', 'Synthetic revision task.');
+      insert into public.ai_usage_daily (owner_id, usage_date, request_count) values ('${userA}', current_date, 1), ('${userB}', current_date, 1);
+    `);
+  });
+
+  afterAll(async () => { await db.close(); });
+
+  async function assumeUser(id: string) {
+    await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${id}', false); set role authenticated;`);
+  }
+
+  it("applies the migration with RLS enabled on every user-owned table", async () => {
+    const result = await db.query<{ relname: string; relrowsecurity: boolean }>(`
+      select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = any(array['projects','submissions','references','reviewer_comments','revision_tasks','ai_usage_daily'])
+      order by c.relname
+    `);
+    expect(result.rows).toHaveLength(6);
+    expect(result.rows.every((row) => row.relrowsecurity)).toBe(true);
+  });
+
+  it("isolates parent and child records, including references, comments, tasks, and usage", async () => {
+    await assumeUser(userA);
+    for (const table of ["projects", "submissions", '"references"', "reviewer_comments", "revision_tasks", "ai_usage_daily"]) {
+      const result = await db.query(`select count(*)::int as count from public.${table}`);
+      expect((result.rows[0] as { count: number }).count).toBe(1);
+    }
+    const foreignProject = await db.query("select id from public.projects where id = $1", [projectB]);
+    expect(foreignProject.rows).toHaveLength(0);
+    const foreignSubmission = await db.query("select id from public.submissions where id = $1", [submissionB]);
+    expect(foreignSubmission.rows).toHaveLength(0);
+  });
+
+  it("blocks inserts that claim another user's ownership", async () => {
+    await assumeUser(userA);
+    await expect(db.query("insert into public.projects (owner_id, title) values ($1, $2)", [userB, "Synthetic spoof"])).rejects.toThrow(/row-level security/i);
+  });
+
+  it("enforces schema constraints and parent-child ownership relationships", async () => {
+    await assumeUser(userA);
+    await expect(db.query("insert into public.projects (owner_id, title) values ($1, $2)", [userA, "   "])).rejects.toThrow(/check constraint/i);
+    await expect(db.query("insert into public.submissions (project_id, journal_name) values ($1, $2)", [projectB, "Synthetic foreign journal"])).rejects.toThrow(/row-level security/i);
+  });
+
+  it("cascades user deletion through manuscripts and dependent records", async () => {
+    await db.exec("reset role");
+    await db.query("delete from auth.users where id = $1", [userA]);
+    const expectedCounts = new Map([
+      ["projects", 1],
+      ["submissions", 1],
+      ['"references"', 0],
+      ["reviewer_comments", 0],
+      ["revision_tasks", 0],
+      ["ai_usage_daily", 1],
+    ]);
+    for (const [table, expected] of expectedCounts) {
+      const result = await db.query(`select count(*)::int as count from public.${table}`);
+      expect((result.rows[0] as { count: number }).count).toBe(expected);
+    }
+  });
+});

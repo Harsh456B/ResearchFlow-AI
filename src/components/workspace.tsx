@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { signOut } from "@/app/auth-actions";
+import { requireUser } from "@/lib/supabase/auth";
 
 const navigation = [
   { label: "Dashboard", href: "/", icon: "⌂" },
@@ -11,7 +13,9 @@ const navigation = [
   { label: "Settings", href: "/settings", icon: "⚙" },
 ];
 
-export function Workspace({ active, children }: { active: string; children: ReactNode }) {
+export async function Workspace({ active, children }: { active: string; children: ReactNode }) {
+  const user = await requireUser();
+  const initials = (user.email.split("@")[0].slice(0, 2) || "R").toUpperCase();
   return (
     <div className="workspace">
       <a className="skip-link" href="#main-content">Skip to content</a>
@@ -32,7 +36,7 @@ export function Workspace({ active, children }: { active: string; children: Reac
         <div className="sidebar-bottom">
           <div className="plan-card"><div className="plan-icon">✦</div><strong>Your research, in focus</strong><p>A calmer way to move every paper forward.</p></div>
           <button className="profile-button" type="button" aria-label="Account menu">
-            <span className="avatar">HB</span><span className="profile-copy"><strong>Harsh Bhogal</strong><small>Personal workspace</small></span><span className="profile-more">···</span>
+            <span className="avatar">{initials}</span><span className="profile-copy"><strong>{user.email}</strong><small>Personal workspace</small></span><span className="profile-more">···</span>
           </button>
         </div>
       </aside>
@@ -40,7 +44,7 @@ export function Workspace({ active, children }: { active: string; children: Reac
         <header className="topbar">
           <div className="mobile-brand"><span className="brand-mark">r.</span> research<span className="brand-light">flow</span></div>
           <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{active}</strong></div>
-          <div className="top-actions"><button className="icon-button search-button" aria-label="Search workspace" type="button">⌕</button><button className="icon-button" aria-label="Notifications" type="button">♧<i /></button><span className="top-avatar">HB</span></div>
+          <div className="top-actions"><button className="icon-button search-button" aria-label="Search workspace" type="button">⌕</button><button className="icon-button" aria-label="Notifications" type="button">♧<i /></button><span className="top-avatar" aria-label={user.email}>{initials}</span><form action={signOut}><button className="logout-button" type="submit" aria-label="Sign out" title="Sign out">↪</button></form></div>
         </header>
         <main className="page-content" id="main-content" tabIndex={-1}>{children}</main>
       </div>

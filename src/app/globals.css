@@ -35,3 +35,31 @@ a{color:inherit;text-decoration:none}button{font:inherit}.workspace{min-height:1
   .dashboard-footer{flex-wrap:wrap}
   .dashboard-footer>span:last-child{white-space:normal}
 }
+
+.logout-button{width:28px;height:30px;border:0;border-radius:6px;background:transparent;color:#777682;font-size:19px;cursor:pointer}
+.logout-button:hover{background:#f2effb;color:#674ac8}
+.auth-page{min-height:100vh;display:grid;place-items:center;padding:28px 16px;background:radial-gradient(ellipse at 50% 0%,#f2effb 0,transparent 50%),var(--canvas)}
+.auth-card{width:min(100%,440px);padding:34px 36px 27px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 45px #31224d0b}
+.auth-brand{padding:0;font-size:17px}
+.auth-ai{color:#7758d7;font-size:11px;letter-spacing:.1px}
+.auth-intro{margin:36px 0 24px}
+.auth-intro h1{margin:10px 0 7px;font-size:26px;letter-spacing:-.8px}
+.auth-intro p,.auth-privacy{margin:0;color:#898793;font-size:12px;line-height:1.6}
+.auth-setup{margin:0 0 20px;border:1px solid #eee5cd;border-radius:7px;background:#fffaf0;padding:11px 12px;color:#806b43;font-size:11px;line-height:1.55}
+.auth-setup code{font-size:10px}
+.auth-form{display:grid;gap:16px}
+.auth-field{display:grid;gap:7px}
+.auth-field label{font-size:11px;font-weight:650;color:#484751}
+.auth-field label span,.auth-field small{font-size:10px;font-weight:400;color:#96949f}
+.auth-field input{width:100%;height:42px;border:1px solid #e5e3e9;border-radius:7px;padding:0 11px;background:#fff;color:var(--ink);font:inherit;font-size:12px;outline:none}
+.auth-field input:focus{border-color:#8c75da;box-shadow:0 0 0 3px #7758d71c}
+.auth-field input:focus-visible,.auth-submit:focus-visible,.auth-switch a:focus-visible,.logout-button:focus-visible{outline:2px solid #674ac8;outline-offset:2px}
+.auth-message{margin:0;border-radius:6px;padding:10px 11px;font-size:11px;line-height:1.5}
+.auth-message.error{background:#fff0f2;color:#a84458}
+.auth-message.notice{background:#edf7f1;color:#367758}
+.auth-submit{min-height:42px;font-size:12px}
+.auth-submit:disabled{opacity:.65;cursor:wait}
+.auth-switch{margin:1px 0 0;text-align:center;color:#85838e;font-size:11px}
+.auth-switch a{color:#7252d3;font-weight:650;text-decoration:underline;text-underline-offset:2px}
+.auth-privacy{margin-top:23px;border-top:1px solid #f0eff2;padding-top:15px;font-size:10px}
+@media(max-width:480px){.auth-card{padding:27px 21px 22px}.auth-intro{margin-top:30px}.auth-intro h1{font-size:24px}}

@@ -1,26 +1,55 @@
 # ResearchFlow AI
 
-A focused publication tracking workspace for an individual researcher. The application is in Phase 1 (Application Foundation): the current interface uses synthetic demonstration data; authentication, database persistence, citation lookup, reviewer AI, and other live integrations are not implemented yet.
+A focused publication tracking workspace for an individual researcher. Build Phase 2 adds Supabase email/password authentication, session handling, a first schema migration, and row-level security. Manuscript and related records still use the Phase 1 synthetic dashboard; CRUD workflows, Crossref, and reviewer AI remain later work.
 
 ## Run locally
 
-Requirements: Node.js 20.9 or newer and npm.
+Requirements: Node.js 20.9 or newer, npm, and (for a local Supabase stack) Docker Desktop.
 
 1. Install dependencies with `npm install`.
-2. Optionally copy `.env.example` to `.env.local`. Phase 1 does not require environment variables.
-3. Start the development server with `npm run dev`.
-4. Open [http://localhost:3000](http://localhost:3000).
+2. Copy `.env.example` to `.env.local` and fill in the Supabase project URL and publishable key. Set `NEXT_PUBLIC_SITE_URL` to the app origin (`http://localhost:3000` locally). Leave AI variables empty unless a later phase explicitly configures the AI integration.
+3. Start the Next.js app with `npm run dev` and open [http://localhost:3000](http://localhost:3000).
 
-Use `npm run lint`, `npm run typecheck`, and `npm run build` for the current quality checks.
+Without Supabase credentials, the login and registration screens render, but auth actions show a setup message and private routes redirect to login. Restart the dev server after changing values. For production, provide `NEXT_PUBLIC_` values in the environment used to build the app because Next.js inlines these public variables into client bundles. Never commit `.env.local` or service-role credentials. The browser-visible publishable key is safe to expose only with the included RLS policies applied; no service-role client is used by this app.
 
-## Configuration status
+## Supabase project setup
 
-`.env.example` lists planned Supabase and server-side OpenAI variable names with empty values. The UI does not make network calls, and no credentials are required or supplied. Keep real values in `.env.local` or a deployment secret store; never add them to source control. `NEXT_PUBLIC_` variables are browser-visible, so the OpenAI key and Supabase service role key must remain server-only.
+1. Create a development/test Supabase project. Before using real manuscript or reviewer content, decide whether Supabase hosting, region, access, retention, and deletion behavior are acceptable for that data.
+2. In the project API settings, copy the Project URL and publishable key into `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`. Set `NEXT_PUBLIC_SITE_URL` to the same origin used to open the app.
+3. Enable Email provider authentication. Set the Site URL to the app URL and add `http://localhost:3000/auth/callback` to the redirect URL allowlist for local email confirmation. Configure the equivalent deployed HTTPS callback before deployment.
+4. Restart `npm run dev` after changing environment variables. Use `/register` to create an account; if email confirmation is enabled, confirm through the provider email before signing in.
+
+`.env.example` contains placeholders only. Do not put real credentials in source, screenshots, logs, or examples. `SUPABASE_SERVICE_ROLE_KEY` is intentionally not needed by the application and must never be exposed in the browser. The database client uses each request's Supabase session so Postgres RLS remains the final user-data boundary.
+
+## Database migrations
+
+The migration in `supabase/migrations/` creates the planned MVP tables and constraints, indexes, update timestamps, and owner-scoped policies. Auth identities remain in Supabase-managed `auth.users`; manuscript content is separate and cascades when its owning user or parent record is deleted.
+
+For a local database, install the Supabase CLI using the [official CLI instructions](https://supabase.com/docs/guides/local-development/cli/getting-started), ensure Docker Desktop is running, then use:
+
+```sh
+npx supabase start
+npx supabase db reset
+```
+
+`db reset` applies migrations from scratch and deletes/recreates the local database. It is for local development only. For an intentionally selected development or staging project, authenticate and link the CLI, review the pending migration list, then run `npx supabase db push --dry-run --remote` followed by `npx supabase db push --remote`. Do not use remote reset on a project with data you need to keep. Do not push migrations from this task.
+
+The migration tests use PGlite (an in-memory Postgres-compatible engine) with synthetic users. They exercise the real SQL policies and constraints without Supabase credentials. A full local Supabase stack or hosted project was not required for those tests; confirm the migration in a local Supabase stack and a dedicated test project before pilot use.
+
+## Checks
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
 
 ## Application structure
 
-- `src/app/` contains App Router pages and global styles.
-- `src/components/` contains shared workspace UI.
-- `src/lib/` has reserved modules for data, schemas, Supabase, AI, and Crossref integrations.
-- `supabase/migrations/` and `tests/` are reserved for later phases.
-- `docs/` contains the product understanding and plan; `evidence/` records actual lifecycle work.
+- `src/app/` contains App Router pages, auth actions, callback handling, and global styles.
+- `src/components/` contains shared workspace and auth UI.
+- `src/lib/supabase/` contains browser/server clients, public config, and the server-side identity check.
+- `src/lib/schemas/` contains Zod auth validation.
+- `supabase/migrations/` contains versioned SQL; `tests/` covers schema/RLS and auth validation.
+- Crossref lookups, manuscript CRUD, reviewer AI, and data repositories are not implemented in Phase 2.
