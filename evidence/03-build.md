@@ -99,3 +99,27 @@ From the repository root, run `npm install`, then `npm run dev`, and open `http:
 | Credentials / `.env.local` | `.env.local` matches the `.gitignore` environment-secret rule and is not tracked. No credentials are recorded in evidence. |
 
 All test records were synthetic. No credentials, confirmation tokens, or confidential manuscript data were added to evidence. Phase 1 evidence, including the mobile viewport limitation, and the Phase 2 owner-reported live auth/migration results above are retained.
+
+## Phase 4 — Citation Management and Crossref DOI Integration (2026-12-01)
+
+### Work completed
+
+- Read `AGENTS.md`, `docs/02-plan.md`, and the full existing build evidence before starting Phase 4. Read the installed Next.js Route Handler guidance before adding API routes.
+- Connected Citations to the existing authenticated Supabase `references` table. Added create/list/search/filter-by-manuscript/edit/delete routes and a responsive UI with manual forms, loading/error/empty/success states, and all planned bibliographic fields.
+- Citation records are associated with one manuscript. Existing RLS policies govern access through manuscript ownership; route handlers use the request-scoped session and no service-role key. DOI values are normalized, and the Phase 4 migration adds a case-insensitive unique index per manuscript.
+- Added an explicit server-side Crossref DOI lookup with an eight-second timeout, input normalization, safe handling of not-found/unavailable/malformed responses, metadata mapping, comparison against populated citation fields, and status persistence for saved citations. Crossref metadata stays a suggestion: the user must choose **Use Crossref metadata** before it is copied to the form and save it separately. Manual entry remains usable for missing records and outages.
+- Added optional server-only `CROSSREF_MAILTO` configuration and documented manual verification steps in `README.md`. The Crossref REST API and its access guidance were reviewed: [REST API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) and [Access and authentication](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/). No Crossref API key is required or configured.
+- Added citation validation and unit tests with mocked Crossref success, mismatch, not-found, unavailable, malformed, and invalid-DOI cases. Added PGlite integration coverage for the citation migration, manuscript association, case-insensitive DOI uniqueness, and saving a DOI status from a mocked Crossref response without replacing the citation fields.
+
+### Verification performed
+
+| Check | Result |
+|---|---|
+| `npm test` | Passed: 3 files, 22 tests (14 unit and 8 database integration tests). Crossref HTTP behavior used mocked responses; no live Crossref request was made by the test suite. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed. Build emitted authenticated `/citations` and `/api/citations` routes, including DOI lookup and verification endpoints. |
+| Live Supabase / Crossref checks | Not performed in this phase turn. Apply the Phase 4 migration and follow the manual test steps in `README.md` using a dedicated test project/account and public DOI. |
+| Owner-reported Phase 4 manual verification | The project owner reports successfully applying the Phase 4 database migration; looking up DOI `[public DOI redacted]` live through Crossref; retrieving metadata for “Example article title,” *Example Journal*, 2015; confirming and populating metadata; creating and listing a citation; rejecting a duplicate DOI; and editing and deleting a citation. These are owner-reported outcomes, not independently reproduced in this run. Other live scenarios remain unverified. |
+
+No credentials or confidential manuscript content were added. Automated citation records are synthetic; Crossref responses in tests are mocked. Existing Phase 1, Phase 2, and Phase 3 evidence above is retained. Phase 5 work was not started. No commit or push was made.

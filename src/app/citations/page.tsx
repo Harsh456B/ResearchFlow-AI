@@ -1,5 +1,6 @@
-import { SectionPage } from "@/components/workspace";
+import { CitationManager } from "@/components/citations";
+import { Workspace } from "@/components/workspace";
 
 export default function Page() {
-  return <SectionPage title="Citations" description="Keep citation details close to the research they support." />;
+  return <Workspace active="Citations"><CitationManager /></Workspace>;
 }

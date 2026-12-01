@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { lookupCrossrefDoi } from "@/lib/crossref/client";
 
 const userA = "00000000-0000-4000-8000-000000000001";
 const userB = "00000000-0000-4000-8000-000000000002";
@@ -27,6 +29,8 @@ describe("Phase 2 PostgreSQL schema and row-level security", () => {
     `);
     const migration = await readFile(resolve(process.cwd(), "supabase/migrations/20261201000000_phase_2_schema.sql"), "utf8");
     await db.exec(migration);
+    const citationMigration = await readFile(resolve(process.cwd(), "supabase/migrations/20261201120000_phase_4_citations.sql"), "utf8");
+    await db.exec(citationMigration);
     await db.exec(`
       insert into public.projects (id, owner_id, title) values
         ('${projectA}', '${userA}', 'Synthetic manuscript A'),
@@ -93,6 +97,41 @@ describe("Phase 2 PostgreSQL schema and row-level security", () => {
     expect((await db.query("select id from public.projects where id = $1 and archived_at is null", [id])).rows).toHaveLength(1);
     await db.query("delete from public.projects where id = $1 and owner_id = $2", [id, userA]);
     expect((await db.query("select id from public.projects where id = $1", [id])).rows).toHaveLength(0);
+  });
+
+  it("stores citations under their manuscript and rejects case-variant duplicate DOIs", async () => {
+    await assumeUser(userA);
+    const inserted = await db.query<{ id: string; project_id: string; title: string; authors: string; year: number; doi_check_status: string }>(
+      `insert into public."references" (project_id, title, authors, year, journal, volume, issue, pages, doi, url)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id, project_id, title, authors, year, doi_check_status`,
+      [projectA, "Synthetic DOI integration fixture", "Avery Researcher, Example", 2026, "Journal of Synthetic Tests", "12", "3", "10-20", "10.5555/Synthetic.2026.01", "https://doi.org/10.5555/synthetic.2026.01"],
+    );
+    expect(inserted.rows[0]).toMatchObject({ project_id: projectA, title: "Synthetic DOI integration fixture", authors: "Avery Researcher, Example", year: 2026, doi_check_status: "not_checked" });
+    await expect(db.query(
+      `insert into public."references" (project_id, title, doi) values ($1, $2, $3)`,
+      [projectA, "Duplicate synthetic DOI", "10.5555/synthetic.2026.01"],
+    )).rejects.toThrow(/unique constraint/i);
+    const foreignRows = await db.query(`select id from public."references" where project_id = $1`, [projectB]);
+    expect(foreignRows.rows).toHaveLength(0);
+  });
+
+  it("records a DOI status from a mocked Crossref response without replacing citation fields", async () => {
+    await assumeUser(userA);
+    const citation = await db.query<{ id: string; doi: string; title: string }>(
+      `insert into public."references" (project_id, title, authors, year, journal, doi)
+       values ($1, $2, $3, $4, $5, $6) returning id, doi, title`,
+      [projectA, "Synthetic Crossref test record", "Avery Researcher", 2026, "Synthetic Tests Journal", "10.5555/synthetic-crossref-test"],
+    );
+    const fetchMock = async () => ({ status: 200, ok: true, json: async () => ({ message: {
+      DOI: "10.5555/synthetic-crossref-test", title: ["Synthetic Crossref test record"],
+      author: [{ given: "Avery", family: "Researcher" }], issued: { "date-parts": [[2026]] },
+      "container-title": ["Synthetic Tests Journal"],
+    } }) }) as Response;
+    const result = await lookupCrossrefDoi(citation.rows[0]!.doi, { title: citation.rows[0]!.title, authors: "Avery Researcher", year: 2026, journal: "Synthetic Tests Journal" }, fetchMock);
+    expect(result.status).toBe("matched");
+    await db.query(`update public."references" set doi_check_status = $1, doi_checked_at = now() where id = $2`, [result.status, citation.rows[0]!.id]);
+    const stored = await db.query<{ title: string; doi_check_status: string }>(`select title, doi_check_status from public."references" where id = $1`, [citation.rows[0]!.id]);
+    expect(stored.rows[0]).toEqual({ title: "Synthetic Crossref test record", doi_check_status: "matched" });
   });
 
   it("enforces schema constraints and parent-child ownership relationships", async () => {

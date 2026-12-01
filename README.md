@@ -1,6 +1,6 @@
 # ResearchFlow AI
 
-A focused publication tracking workspace for an individual researcher. Build Phase 3 connects manuscript management to the Phase 2 Supabase database. Crossref and reviewer AI remain later work.
+A focused publication tracking workspace for an individual researcher. Build Phase 4 connects citation management to the Phase 2 Supabase database and provides explicit, server-side Crossref DOI lookup. Reviewer AI remains later work.
 
 ## Run locally
 
@@ -20,6 +20,8 @@ Without Supabase credentials, the login and registration screens render, but aut
 4. Restart `npm run dev` after changing environment variables. Use `/register` to create an account; if email confirmation is enabled, confirm through the provider email before signing in.
 
 `.env.example` contains placeholders only. Do not put real credentials in source, screenshots, logs, or examples. `SUPABASE_SERVICE_ROLE_KEY` is intentionally not needed by the application and must never be exposed in the browser. The database client uses each request's Supabase session so Postgres RLS remains the final user-data boundary.
+
+Crossref DOI lookup is public and requires no API key. Optionally set the server-only `CROSSREF_MAILTO` value in `.env.local` to identify requests to Crossref's polite pool; never prefix it with `NEXT_PUBLIC_`. Lookups run only when a signed-in user requests them. DOI metadata appears as a suggestion and is copied into the citation form only after the user chooses **Use Crossref metadata**. Saving citation metadata remains a separate action. Manual entry and editing work when Crossref cannot find a DOI or is unavailable.
 
 ## Database migrations
 
@@ -51,11 +53,17 @@ After signing in, open **Manuscripts** to create, view, edit, archive/restore, o
 
 For manual live CRUD verification, use a dedicated test account and synthetic titles/details in a development or test Supabase project. Create a manuscript, confirm it appears in the list and dashboard navigation, open it, edit and save the title/description/status, search and filter it, archive it and check the Archived list, restore it, then delete it after the confirmation prompt and confirm it no longer appears. To check user scoping, sign in as a second test account and confirm the first account's synthetic record is not listed and its detail URL returns not found. Do not use confidential manuscript content for this check.
 
+## Citation management and DOI checks
+
+Open **Citations** to add, search, filter by manuscript, edit, or delete citation records. Each citation belongs to one manuscript and stores title, authors, publication year, journal, volume, issue, pages, DOI, and URL. DOI values are normalized and duplicates are rejected within a manuscript. Use **Check DOI with Crossref** to retrieve public deposited metadata. The result reports Not checked, Matched, Mismatch, Not found, or Unavailable; it describes correspondence with the Crossref record, not scholarly correctness. Use **Use Crossref metadata** to copy the suggested fields into the form, review them, then save. If the lookup is unavailable, continue with manual entry.
+
+For manual live verification, apply the `20261201120000_phase_4_citations.sql` migration to a dedicated development/test Supabase project, sign in, and create a synthetic manuscript if needed. Add one citation with the bibliographic fields and a DOI; confirm it appears under the selected manuscript, then edit, search/filter, and delete it. Try adding the same DOI again to that manuscript, including as a DOI URL or with different letter casing, and confirm it is rejected. For Crossref, check a known public DOI and inspect the returned status and fields; select **Use Crossref metadata**, review the populated form, and save only after confirming. Also try an invalid or unavailable DOI and confirm the record remains manually editable. Do not use confidential manuscript text or credentials for these checks. Live Supabase and Crossref verification should be recorded separately from automated test results.
+
 ## Application structure
 
-- `src/app/` contains App Router pages, authenticated manuscript API routes, auth actions, callback handling, and global styles.
-- `src/components/` contains shared workspace, auth, and manuscript UI.
+- `src/app/` contains App Router pages, authenticated manuscript and citation API routes, auth actions, callback handling, and global styles.
+- `src/components/` contains shared workspace, auth, manuscript, and citation UI.
 - `src/lib/supabase/` contains browser/server clients, public config, and server-side identity checks.
-- `src/lib/schemas/` contains Zod auth and manuscript validation.
-- `supabase/migrations/` contains versioned SQL; `tests/` covers schema/RLS, auth, and manuscript validation/CRUD.
-- Crossref DOI verification and reviewer AI task drafting are not implemented yet. Manuscript CRUD is available in Phase 3; submission, citation, reviewer-comment, and revision-task workflows remain future scope.
+- `src/lib/schemas/` contains Zod auth, manuscript, and citation validation. `src/lib/crossref/` contains the server-only DOI adapter.
+- `supabase/migrations/` contains versioned SQL; `tests/` covers schema/RLS, auth, manuscript, citation, and Crossref behavior.
+- Reviewer AI task drafting and submission/reviewer-comment/revision-task workflows remain future scope.

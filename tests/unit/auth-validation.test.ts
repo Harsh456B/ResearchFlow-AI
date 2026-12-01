@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { signInSchema, signUpSchema } from "@/lib/schemas/auth";
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
 import { manuscriptInputSchema, manuscriptListQuerySchema, manuscriptPatchSchema } from "@/lib/schemas/manuscript";
+import { citationFieldsSchema, citationListQuerySchema } from "@/lib/schemas/citation";
 
 const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const originalKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -71,5 +72,20 @@ describe("manuscript input validation and list filters", () => {
     expect(manuscriptPatchSchema.parse({ title: "Updated synthetic title" })).toEqual({ title: "Updated synthetic title" });
     expect(manuscriptListQuerySchema.parse({})).toEqual({ search: "", status: "all", archived: "exclude", sort: "updated", direction: "desc" });
     expect(manuscriptListQuerySchema.safeParse({ sort: "owner_id" }).success).toBe(false);
+  });
+});
+
+describe("citation input validation and filters", () => {
+  it("requires a manuscript and title while normalizing optional citation fields", () => {
+    expect(citationFieldsSchema.safeParse({ projectId: "not-a-uuid", title: "Synthetic title" }).success).toBe(false);
+    expect(citationFieldsSchema.parse({ projectId: "10000000-0000-4000-8000-000000000001", title: " Synthetic title ", authors: "", journal: " " })).toMatchObject({ title: "Synthetic title", authors: "", journal: null });
+  });
+
+  it("validates year bounds and list query defaults", () => {
+    const projectId = "10000000-0000-4000-8000-000000000001";
+    expect(citationFieldsSchema.safeParse({ projectId, title: "Synthetic title", year: 999 }).success).toBe(false);
+    expect(citationFieldsSchema.safeParse({ projectId, title: "Synthetic title", year: 10000 }).success).toBe(false);
+    expect(citationListQuerySchema.parse({})).toEqual({ search: "", projectId: "all" });
+    expect(citationListQuerySchema.safeParse({ projectId: "not-a-uuid" }).success).toBe(false);
   });
 });
