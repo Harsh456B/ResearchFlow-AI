@@ -4,7 +4,7 @@
 
 - Build for the project described in `docs/01-understand.md`: a focused research-publication tracking workspace for an individual researcher.
 - Keep the one-month solo-project constraint visible when proposing or implementing work.
-- Do not expand the MVP into a reference manager, journal submission service, collaborative platform, or AI writing/review system without an explicit scope decision.
+- Do not expand the MVP into a reference manager, journal submission service, collaborative platform, or broad AI writing/review system without an explicit scope decision. The planned reviewer-comment-to-revision-task assistant is an approved, bounded core feature.
 - Treat user research and proposed success measures as unvalidated until evidence is recorded.
 
 ## Working practices
@@ -25,4 +25,4 @@
 
 ## Current lifecycle boundary
 
-The project is currently in the Understand stage. Do not treat planning documents as authorization to implement application code; proceed to implementation only when the project owner advances the lifecycle and defines the selected stack and MVP decisions.
+The project is currently in the Plan stage. `docs/02-plan.md` records the proposed architecture, stack, MVP, and delivery roadmap; it is planning, not application code. Do not implement application code until the project owner advances the lifecycle beyond Plan. The approved planned AI scope is limited to user-reviewed revision-task drafts from selected reviewer comments, with a manual fallback and the privacy/cost controls in `docs/02-plan.md`. Keep PDF-based RAG and journal recommendations as stretch goals.
