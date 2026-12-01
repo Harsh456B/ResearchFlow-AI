@@ -113,9 +113,9 @@ These are proposed targets, not measured results. Record actual sample size, met
 ## Constraints and assumptions
 
 - The project is a solo effort with a one-month delivery window.
-- This document records the Understand stage. The project is now in Plan; implementation remains unauthorized until the project owner advances the lifecycle beyond Plan, and no application code is included.
+- This document records the Understand stage. The project has since advanced through Plan into Build; Phase 1 (Application Foundation) is authorized, while later application phases remain out of scope until explicitly advanced.
 - The MVP is intended first for an individual researcher, not a department or journal.
-- Proposed platform, programming language, and hosting choices are recorded in `docs/02-plan.md`; they have not been implemented or verified for deployment. The AI provider/model remain deployment decisions until availability, data handling, and pricing are checked.
+- Proposed platform, programming language, and hosting choices are recorded in `docs/02-plan.md`; the Next.js/TypeScript foundation is now initialized, while Supabase, hosting, and AI provider/model choices remain unimplemented or unverified for deployment.
 - Crossref DOI checks and an AI provider for user-requested revision-task drafts are planned; no external calls or model usage have occurred. AI provider/model remain undecided until implementation choices are verified.
 
 ## Open questions for the next stage

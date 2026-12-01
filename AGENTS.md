@@ -25,4 +25,14 @@
 
 ## Current lifecycle boundary
 
-The project is currently in the Plan stage. `docs/02-plan.md` records the proposed architecture, stack, MVP, and delivery roadmap; it is planning, not application code. Do not implement application code until the project owner advances the lifecycle beyond Plan. The approved planned AI scope is limited to user-reviewed revision-task drafts from selected reviewer comments, with a manual fallback and the privacy/cost controls in `docs/02-plan.md`. Keep PDF-based RAG and journal recommendations as stretch goals.
+The project is currently in the Build stage. Follow `docs/02-plan.md` and the active build phase; implement only the phase explicitly authorized by the project owner. The approved AI scope is limited to user-reviewed revision-task drafts from selected reviewer comments, with a manual fallback and the privacy/cost controls in `docs/02-plan.md`. Do not imply integrations are functional until they are implemented and verified. Keep PDF-based RAG and journal recommendations as stretch goals.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
