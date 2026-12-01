@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { lookupCrossrefDoi } from "@/lib/crossref/client";
+import { draftRevisionTasks } from "@/lib/ai/draft-tasks";
 
 const userA = "00000000-0000-4000-8000-000000000001";
 const userB = "00000000-0000-4000-8000-000000000002";
@@ -20,6 +21,7 @@ describe("Phase 2 PostgreSQL schema and row-level security", () => {
     await db.exec(`
       create role anon;
       create role authenticated;
+      create role service_role;
       create schema auth;
       create table auth.users (id uuid primary key);
       create function auth.uid() returns uuid language sql stable as $$
@@ -31,6 +33,8 @@ describe("Phase 2 PostgreSQL schema and row-level security", () => {
     await db.exec(migration);
     const citationMigration = await readFile(resolve(process.cwd(), "supabase/migrations/20261201120000_phase_4_citations.sql"), "utf8");
     await db.exec(citationMigration);
+    const aiMigration = await readFile(resolve(process.cwd(), "supabase/migrations/20261202100000_phase_6_ai_usage_reservations.sql"), "utf8");
+    await db.exec(aiMigration);
     await db.exec(`
       insert into public.projects (id, owner_id, title) values
         ('${projectA}', '${userA}', 'Synthetic manuscript A'),
@@ -49,6 +53,10 @@ describe("Phase 2 PostgreSQL schema and row-level security", () => {
 
   async function assumeUser(id: string) {
     await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${id}', false); set role authenticated;`);
+  }
+
+  async function assumeServiceUser(id: string) {
+    await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${id}', false); set role service_role;`);
   }
 
   it("applies the migration with RLS enabled on every user-owned table", async () => {
@@ -160,6 +168,48 @@ describe("Phase 2 PostgreSQL schema and row-level security", () => {
     await db.query(`update public."references" set doi_check_status = $1, doi_checked_at = now() where id = $2`, [result.status, citation.rows[0]!.id]);
     const stored = await db.query<{ title: string; doi_check_status: string }>(`select title, doi_check_status from public."references" where id = $1`, [citation.rows[0]!.id]);
     expect(stored.rows[0]).toEqual({ title: "Synthetic Crossref test record", doi_check_status: "matched" });
+  });
+
+  it("keeps AI task drafts transient until accepted and supports reviewer comments and deadline tracking", async () => {
+    await assumeUser(userA);
+    const comment = await db.query<{ id: string }>("insert into public.reviewer_comments (submission_id, round_label, reviewer_label, body) values ($1, $2, $3, $4) returning id", [submissionA, "Round 2", "Reviewer 1", "Synthetic comment requesting a clearer method explanation."]);
+    const mockResponse = vi.fn(async () => ({ outputText: JSON.stringify({ tasks: [{ title: "Clarify the method", details: "Add a concise explanation of the analysis steps." }] }), inputTokens: 32, outputTokens: 24 }));
+    const drafts = await draftRevisionTasks("Synthetic comment requesting a clearer method explanation.", "mock-model", 200, mockResponse);
+    expect(mockResponse).toHaveBeenCalledTimes(1);
+    expect(drafts.tasks).toEqual([{ title: "Clarify the method", details: "Add a concise explanation of the analysis steps." }]);
+    expect((await db.query("select id from public.revision_tasks where reviewer_comment_id = $1", [comment.rows[0]!.id])).rows).toHaveLength(0);
+    const accepted = await db.query<{ id: string; status: string; source: string; reviewer_comment_id: string; due_at: string }>(
+      "insert into public.revision_tasks (submission_id, reviewer_comment_id, title, details, due_at, source) values ($1, $2, $3, $4, $5, $6) returning id, status, source, reviewer_comment_id, due_at",
+      [submissionA, comment.rows[0]!.id, drafts.tasks[0]!.title, drafts.tasks[0]!.details, "2026-12-15T12:00:00Z", "ai_draft"],
+    );
+    expect(accepted.rows[0]).toMatchObject({ status: "open", source: "ai_draft", reviewer_comment_id: comment.rows[0]!.id });
+    expect(new Date(accepted.rows[0]!.due_at).toISOString()).toContain("2026-12-15");
+    await db.query("update public.revision_tasks set status = 'done' where id = $1", [accepted.rows[0]!.id]);
+    expect((await db.query("select status from public.revision_tasks where id = $1", [accepted.rows[0]!.id])).rows[0]).toEqual({ status: "done" });
+    await db.query("update public.reviewer_comments set body = $1 where id = $2", ["Edited synthetic comment", comment.rows[0]!.id]);
+    expect((await db.query("select body from public.reviewer_comments where id = $1", [comment.rows[0]!.id])).rows[0]).toEqual({ body: "Edited synthetic comment" });
+    await db.query("delete from public.reviewer_comments where id = $1", [comment.rows[0]!.id]);
+    expect((await db.query("select reviewer_comment_id from public.revision_tasks where id = $1", [accepted.rows[0]!.id])).rows[0]).toEqual({ reviewer_comment_id: null });
+    await assumeUser(userB);
+    expect((await db.query("select id from public.revision_tasks where id = $1", [accepted.rows[0]!.id])).rows).toHaveLength(0);
+  });
+
+  it("atomically reserves and reconciles per-user daily and monthly AI usage", async () => {
+    await assumeUser(userA);
+    await expect(db.query("select public.reserve_ai_usage($1, $2, $3, $4)", [userA, 3, 0.5, 0.02])).rejects.toThrow(/permission denied/i);
+    await expect(db.query("update public.ai_usage_daily set request_count = 0 where owner_id = $1", [userA])).rejects.toThrow(/permission denied/i);
+    await expect(db.query("delete from public.ai_usage_daily where owner_id = $1", [userA])).rejects.toThrow(/permission denied/i);
+    await assumeServiceUser(userA);
+    const reserve = async (limit: number, monthly: number, amount: number) => (await db.query<{ reserved: boolean }>("select public.reserve_ai_usage($1, $2, $3, $4) as reserved", [userA, limit, monthly, amount])).rows[0]!.reserved;
+    expect(await reserve(3, 0.5, 0.02)).toBe(true);
+    expect(await reserve(3, 0.5, 0.02)).toBe(true);
+    expect(await reserve(3, 0.5, 0.02)).toBe(false);
+    await db.query("select public.settle_ai_usage($1,$2,$3,$4,$5,$6)", [userA, 0.02, 100, 50, 0.018, true]);
+    await db.query("select public.settle_ai_usage($1,$2,$3,$4,$5,$6)", [userA, 0.02, 0, 0, 0, false]);
+    expect(await reserve(10, 0.01, 0.02)).toBe(false);
+    await assumeUser(userA);
+    const usage = await db.query<{ request_count: number; input_tokens: number; output_tokens: number; reserved_cost: string; cost_estimate: string }>("select request_count,input_tokens,output_tokens,reserved_cost,cost_estimate from public.ai_usage_daily where owner_id = $1 and usage_date = current_date", [userA]);
+    expect(usage.rows[0]).toMatchObject({ request_count: 3, input_tokens: 100, output_tokens: 50, reserved_cost: "0.000000", cost_estimate: "0.018000" });
   });
 
   it("enforces schema constraints and parent-child ownership relationships", async () => {

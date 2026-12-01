@@ -1,16 +1,16 @@
 # ResearchFlow AI
 
-A focused publication tracking workspace for an individual researcher. Build Phase 5 connects journal submission tracking to the Phase 2 Supabase database. Reviewer AI remains later work.
+A focused publication tracking workspace for an individual researcher. Build Phase 6 adds reviewer feedback, revision tasks, and user-reviewed AI task drafts.
 
 ## Run locally
 
 Requirements: Node.js 20.9 or newer, npm, and (for a local Supabase stack) Docker Desktop.
 
 1. Install dependencies with `npm install`.
-2. Copy `.env.example` to `.env.local` and fill in the Supabase project URL and publishable key. Set `NEXT_PUBLIC_SITE_URL` to the app origin (`http://localhost:3000` locally). Leave AI variables empty unless a later phase explicitly configures the AI integration.
+2. Copy `.env.example` to `.env.local` and fill in the Supabase project URL and publishable key. Set `NEXT_PUBLIC_SITE_URL` to the app origin (`http://localhost:3000` locally). AI remains disabled unless the server-only variables are explicitly configured after checking current prices and provider data controls.
 3. Start the Next.js app with `npm run dev` and open [http://localhost:3000](http://localhost:3000).
 
-Without Supabase credentials, the login and registration screens render, but auth actions show a setup message and private routes redirect to login. Restart the dev server after changing values. For production, provide `NEXT_PUBLIC_` values in the environment used to build the app because Next.js inlines these public variables into client bundles. Never commit `.env.local` or service-role credentials. The browser-visible publishable key is safe to expose only with the included RLS policies applied; no service-role client is used by this app.
+Without Supabase credentials, the login and registration screens render, but auth actions show a setup message and private routes redirect to login. Restart the dev server after changing values. For production, provide `NEXT_PUBLIC_` values in the environment used to build the app because Next.js inlines these public variables into client bundles. Never commit `.env.local` or service-role credentials. The browser-visible publishable key is safe to expose only with the included RLS policies applied. The optional server-side `SUPABASE_SERVICE_ROLE_KEY` is used only by protected Phase 6 usage-counter RPCs; the browser never receives it, and those RPCs are not executable by authenticated PostgREST clients.
 
 ## Supabase project setup
 
@@ -26,6 +26,8 @@ Crossref DOI lookup is public and requires no API key. Optionally set the server
 ## Database migrations
 
 The migration in `supabase/migrations/` creates the planned MVP tables and constraints, indexes, update timestamps, and owner-scoped policies. Auth identities remain in Supabase-managed `auth.users`; manuscript content is separate and cascades when its owning user or parent record is deleted.
+
+Phase 6 adds `20261202100000_phase_6_ai_usage_reservations.sql`; apply all migrations in order before using reviewer comments and tasks. The AI usage RPCs reserve daily request capacity and monthly estimated spend atomically for the signed-in user. They store aggregate token and cost counters only. Do not apply migrations to a hosted project without reviewing the target and pending migration list first.
 
 For a local database, install the Supabase CLI using the [official CLI instructions](https://supabase.com/docs/guides/local-development/cli/getting-started), ensure Docker Desktop is running, then use:
 
@@ -65,11 +67,22 @@ Open **Submissions** to create, edit, list, search, filter, sort, or delete jour
 
 For manual live verification, use a dedicated development/test Supabase project and a synthetic manuscript. Open **Submissions**, create a Planned record with journal, version, and dates; confirm it is linked to the selected manuscript and appears in the list and workflow. Edit its status through Submitted, Under review, Revision requested, then Accepted (or test Rejected and Withdrawn on separate records). Edit journal/version/dates, check search by journal and version, filter by manuscript and status, and sort by journal, status, and each date. Try a malformed date and dates out of chronological order and confirm the form shows a validation error. Delete a test submission after confirming the prompt. If verifying isolation, sign in as a second test account and confirm the first user's records are not listed or editable. Use only synthetic records and record live outcomes separately; automated tests do not verify a hosted Supabase session.
 
+## Reviewer comments and revision tasks
+
+Open **AI Reviewer Assistant** to save, edit, and delete reviewer comments linked to a submission. Add manual revision tasks at any time, set or change deadlines, mark tasks complete or reopen them, and delete them. Deleting a comment detaches it from linked tasks without deleting task text. Data is scoped to the signed-in user through Supabase RLS.
+
+AI drafting is a separate, explicit action from one selected comment. The interface explains the configured provider's data handling and requires a per-request opt-in. The request sends only that comment; it includes no manuscript, other comments, reviewer label, or account details. With OpenAI, the Responses API request disables storage, and OpenAI says API content is not used for model training by default; abuse-monitoring logs may retain content for up to 30 days, with exceptions described in its [data controls documentation](https://developers.openai.com/api/docs/guides/your-data). With Groq, inference content is not retained by default, but may be temporarily logged for reliability or abuse investigation for up to 30 days (or longer if legally required); usage metadata that excludes inputs and outputs is retained. Review [Groq data controls](https://console.groq.com/docs/your-data) and your organization's current settings and terms before sending confidential feedback. AI drafts stay in the browser until you edit and explicitly accept each task; unaccepted drafts and prompts are not persisted by ResearchFlow. Accepted AI tasks are stored like manual tasks and clearly retain their source label.
+
+The feature fails closed unless `AI_ENABLED=true`, `AI_PROVIDER` is `openai` or `groq`, the selected provider's server-side key (`OPENAI_API_KEY` or `GROQ_API_KEY`), service-role key, and chosen model are supplied, current input/output prices are recorded, and pricing was verified within the last 30 days. Set `AI_MODEL` to a model currently supporting strict JSON Schema output. Groq's official [Structured Outputs documentation](https://console.groq.com/docs/structured-outputs) currently lists `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, and `meta-models/muse-spark-open` among models supporting strict mode; the runtime only permits this documented set for Groq. Verify availability before configuring it. Groq's [rate-limit documentation](https://console.groq.com/docs/rate-limits) provides separate Free and Developer plan views, lists limits per model, states limits apply at organization level, and directs users to their console for exact account limits. Its model-specific table lists 30 requests/minute, 1,000 requests/day, 8,000 tokens/minute, and 200,000 tokens/day for GPT-OSS 20B and 120B in the Free plan view. These are provider rate limits, separate from ResearchFlow's per-user daily request/monthly estimated spend caps; confirm the current limits shown for your own Groq organization before use. Groq's [model pages](https://console.groq.com/docs/models) provide current model pricing; use the selected model's listed rates in `AI_INPUT_PRICE_PER_1M_USD` and `AI_OUTPUT_PRICE_PER_1M_USD` (do not assume free-tier availability means an account is unlimited or that paid-plan rates will remain unchanged). Record the check date in `AI_PRICING_VERIFIED_AT`. Set `AI_MAX_INPUT_CHARS`, `AI_MAX_OUTPUT_TOKENS`, `AI_DAILY_REQUEST_LIMIT`, and `AI_MONTHLY_SPEND_LIMIT_USD` to positive limits. The server reserves the bounded maximum cost before the call, blocks when daily/monthly limits are reached, reconciles provider-reported usage when available, uses a timeout, and does not retry automatically. The counter RPCs accept calls only from the server's service-role client; authenticated users cannot edit their own counters or increase limits through the API. If setup is missing, stale, unavailable, or over limit, add tasks manually. Never expose either provider key or `SUPABASE_SERVICE_ROLE_KEY` to browser code. Do not configure or invoke AI for confidential material until your provider and organizational privacy review permits it.
+
+Automated AI tests use injected mocked OpenAI and Groq SDK responses and synthetic comments; they do not contact either provider or incur API charges. Before any live use, apply migrations to a dedicated test project, configure a deliberately small budget, and verify an opt-in request, accepted/discarded drafts, over-limit fallback, provider outage fallback, and per-user isolation. No live AI or hosted Supabase scenario is represented as verified by these automated checks.
+
+For a manual synthetic-data walkthrough, create a comment on a test submission, edit it, request and discard one AI draft, then request another, edit and accept one task, and confirm it appears only after acceptance. Add a separate task manually; edit its deadline, mark it done, reopen it, then delete it. Delete a comment and confirm saved tasks remain with their comment association cleared. With a temporary test budget, exercise daily/monthly limit responses and an unavailable provider; both should leave manual entry usable. Repeat records under a second test user and confirm they are not visible across accounts. Do not put API keys in browser variables, source, screenshots, or logs.
+
 ## Application structure
 
-- `src/app/` contains App Router pages, authenticated manuscript, citation, and submission API routes, auth actions, callback handling, and global styles.
-- `src/components/` contains shared workspace, auth, manuscript, citation, and submission UI.
+- `src/app/` contains App Router pages, authenticated manuscript, citation, submission, reviewer-comment, revision-task, and AI draft API routes, auth actions, callback handling, and global styles.
+- `src/components/` contains shared workspace, auth, manuscript, citation, submission, and reviewer-assistant UI.
 - `src/lib/supabase/` contains browser/server clients, public config, and server-side identity checks.
-- `src/lib/schemas/` contains Zod auth, manuscript, citation, and submission validation. `src/lib/crossref/` contains the server-only DOI adapter.
-- `supabase/migrations/` contains versioned SQL; `tests/` covers schema/RLS, auth, manuscript, citation, Crossref, and submission behavior.
-- Reviewer AI task drafting and reviewer-comment/revision-task workflows remain future scope.
+- `src/lib/schemas/` contains Zod validation. `src/lib/crossref/` and `src/lib/ai/` contain server-only external-service adapters.
+- `supabase/migrations/` contains versioned SQL; `tests/` covers schema/RLS, auth, manuscript, citation, Crossref, submission, and mocked reviewer-assistant behavior.

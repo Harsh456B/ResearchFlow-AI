@@ -1,5 +1,7 @@
-import { SectionPage } from "@/components/workspace";
+import { ReviewerAssistant } from "@/components/reviewer-assistant";
+import { Workspace } from "@/components/workspace";
 
 export default function Page() {
-  return <SectionPage title="AI Reviewer Assistant" description="Prepare reviewer feedback for a future user-reviewed task drafting workflow." />;
+  const provider = process.env.AI_PROVIDER === "groq" ? "groq" : "openai";
+  return <Workspace active="AI Reviewer Assistant"><ReviewerAssistant provider={provider} /></Workspace>;
 }

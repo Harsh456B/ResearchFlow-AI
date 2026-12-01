@@ -151,3 +151,76 @@ Earlier Phase 1–4 evidence and limitations are preserved above. No live submis
 ### Owner-reported manual verification
 
 The project owner reports manually verifying submission creation and manuscript association; the visual submission status workflow; status changes from Submitted to Under review and Revision requested; revision deadline updates; search and manuscript/status filters; and submission deletion. These are owner-reported results and were not independently reproduced in this run. No other live scenario is claimed as verified.
+
+## Phase 6 — AI Reviewer Assistant (2026-12-01)
+
+### Work completed
+
+- Read `AGENTS.md`, `docs/02-plan.md`, and the complete prior build evidence. Read the installed Next.js Route Handler guide before adding handlers. Work stayed within the approved selected-comment-to-user-reviewed-task scope; Phase 7 was not started.
+- Added authenticated reviewer-comment create/list/edit/delete routes and revision-task create/list/edit/delete routes. Records are linked to a submission; API reads use the signed-in session and existing ownership RLS. Deleting a comment preserves linked tasks and clears their comment link. Task state, manual/accepted-AI source, and optional deadlines are editable.
+- Replaced the AI Reviewer Assistant placeholder with responsive dashboard UI for manuscript selection, reviewer comments, manual tasks, due dates, task completion/reopening, and comment/task deletion. AI output appears as a temporary, editable draft. Each task is persisted only after the user selects **Review and accept task**; discard leaves no task record.
+- Added a server-only OpenAI TypeScript SDK adapter using one Responses API request with a strict JSON schema, `store: false`, a bounded input, an output-token limit, a 25-second SDK timeout, and automatic retries disabled. Only the selected comment body is sent; manuscript text, other comments, reviewer labels, account data, prompts, and generated drafts are not saved in ResearchFlow or logged. Generated data is schema-validated before being returned to the browser.
+- Added a required per-request opt-in and an in-product provider-data notice. The notice reports OpenAI's documented default API training and abuse-monitoring behavior and links to current data controls. OpenAI's default API guidance says content is not used for training unless the customer opts in; abuse-monitoring logs may contain request content and are retained up to 30 days, subject to legal/safety exceptions. These terms and account controls can change and must be checked before use. References reviewed: [Responses text generation](https://developers.openai.com/api/docs/guides/text), [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses), [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data), and [API pricing](https://platform.openai.com/pricing/).
+- Added fail-closed configuration for `AI_ENABLED`, provider, model, API key, service-role key, input/output limits, daily request cap, monthly spend cap, per-million input/output prices, and pricing verification date. Prices must have been checked within the last 30 days. No model, rate, spend limit, or credential is populated by default. AI remains unavailable while configuration is incomplete.
+- Added an atomic usage reservation/reconciliation migration. It serializes per-user reservations, blocks daily/monthly cap violations before a provider request, tracks aggregate token and cost quantities only, and releases unused reservations on failure. Authenticated clients cannot execute the usage RPCs or insert/update/delete their counters; only the server-side service-role client can invoke these narrow functions. The service-role key is never sent to the browser. Accepted AI task records are separate from these usage counters and follow normal user-owned task RLS.
+- Added mocked adapter/unit coverage and PGlite integration coverage for transient drafts, explicit persistence after acceptance, reviewer comment updates/deletion, task deadline/completion behavior, RLS visibility, counter reservation/reconciliation, and rejection of authenticated usage-counter edits. Updated README setup, privacy, configuration, and manual verification guidance plus `.env.example` placeholders.
+
+### Verification performed
+
+| Check | Result |
+|---|---|
+| `npm test` | Passed: 5 files, 33 tests (22 unit tests and 11 PGlite integration tests). AI responses are injected mocks; no OpenAI API request or charge occurred. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed. Next.js emitted the reviewer-comment, revision-task, and AI drafting API routes and built `/reviewer-assistant`. |
+| Phase 6 database migration | Applied in PGlite integration tests, including usage RPC grants, denial of direct authenticated counter mutation, and reservation/reconciliation scenarios. Not applied to hosted Supabase. |
+| OpenAI integration | The adapter was exercised with mocked responses only. No model was selected or configured here, and no live API call was made. Current pricing was reviewed for configuration guidance but no rate was selected or copied into defaults. |
+
+### Remaining unverified / limitations
+
+- Live Supabase authentication/RLS, hosted migration application, real browser interaction, keyboard/screen-reader behavior, and responsive visual review remain unverified. The README has a synthetic-data manual checklist for these scenarios.
+- No live OpenAI request, provider outage, configured budget, usage estimate from a provider response, retention-control setting, or paid call was exercised. Verify selected model availability, official rates, provider data controls, the service-role key handling, and a deliberately small budget before enabling AI. If safe configuration cannot be maintained, keep AI disabled and use manual task entry.
+- `npm install openai` reported three dependency audit findings (one moderate and two critical); they were not triaged or automatically changed during this phase.
+- Earlier Phase 1–5 work and limitations remain preserved above. No credentials or confidential reviewer content were added to source or evidence. Phase 7 was not started. No commit or push was made.
+
+### Phase 6 dependency-audit follow-up (2026-12-01)
+
+- Ran `npm audit` against the registry. The original report traced the moderate findings to `@vitest/mocker@3.2.4`, pulled by `vitest@3.2.4`, and the two critical findings to `tinypool@1.1.1`, also pulled by Vitest. The mocker advisories covered redirect-mock path traversal/arbitrary file read (GHSA-82fw-gwwq-j7x9) and unauthenticated manual-mock code injection (GHSA-qxg6-89mg-rqv8). The tinypool advisories covered worker-option prototype pollution leading to code execution (GHSA-5gmw-xhrv-c9v3 and GHSA-85c8-ppgw-ccpr). npm summarized the original tree as 1 moderate and 2 critical vulnerabilities.
+- `npm audit fix --dry-run` proposed only the latest compatible Vitest 3 release (3.2.7) and still reported all three vulnerability findings. Advisory records show the needed fixed Vitest/mocker line is 4.1.12; the vulnerable tinypool dependency is removed from that resolved Vitest tree. Updated the development-only `vitest` range from `^3.2.4` to `^4.1.12` using a normal explicit npm install. No force update was used.
+- Renamed the Vitest config from `vitest.config.ts` to `vitest.config.mts` after Vitest 4 surfaced a non-failing warning about ESM syntax in a CommonJS-interpreted config. The `.mts` config kept the same aliases and test options and removed the warning on rerun.
+
+| Follow-up check | Result |
+|---|---|
+| `npm audit` after update | Passed: 0 vulnerabilities. Resolved tree has `vitest@4.1.12` and `@vitest/mocker@4.1.12`; `tinypool` is no longer present. |
+| `npm test` | Passed: 5 files, 33 tests. No config-loader warning on final run. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed. Existing routes, including `/reviewer-assistant`, built successfully. |
+
+The security updates are limited to development test tooling and its lockfile resolution; application/runtime dependencies and feature source were not changed for this audit. No credentials were accessed or recorded. No commit or push was made, and Phase 7 was not started.
+
+### Phase 6 provider extension — Groq (2026-12-01)
+
+- Extended the existing Phase 6 AI provider boundary to support `AI_PROVIDER=openai` or `AI_PROVIDER=groq`. Preserved the OpenAI Responses adapter. Added the official `groq-sdk` dependency and a server-only Groq Chat Completions adapter using strict JSON Schema output, one selected comment, bounded output tokens, an abort signal/timeout, and disabled SDK retries. Provider API keys remain server-only (`OPENAI_API_KEY` / `GROQ_API_KEY`); `.env.example` contains empty placeholders only.
+- Added Groq configuration validation: Groq is enabled only for the documented strict Structured Outputs models `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, and `meta-models/muse-spark-open`. The server validates every provider response against the existing Zod task schema before returning it. Existing authentication, per-request opt-in, atomic daily/monthly reservation and reconciliation, request/input/output bounds, user-scoped reads, and manual task creation remain in place. AI tasks remain transient until explicit user acceptance; there is no automatic persistence.
+- Added a provider-specific privacy notice and consent label. For Groq, it says inference content is not retained by default, may be temporarily logged for reliability/abuse monitoring up to 30 days (or longer if legally required), and usage metadata that excludes content is retained. For OpenAI, the existing Responses API storage-disabled notice remains. Both notices link to the respective provider's data controls.
+- Verified the official Groq [Structured Outputs guide](https://console.groq.com/docs/structured-outputs), [Rate Limits guide](https://console.groq.com/docs/rate-limits), [Supported Models and model pricing](https://console.groq.com/docs/models), and [Your Data guide](https://console.groq.com/docs/your-data). The docs list the four allowed models for strict JSON Schema; the GPT-OSS 20B and 120B Free-plan rate-limit view lists 30 RPM, 1,000 RPD, 8,000 TPM, and 200,000 TPD. Groq says rate limits are organization-wide, model/tier specific, and exact account limits are visible in the console; these provider caps do not replace ResearchFlow's per-user caps. Rates and limits can change, so no model price or spend limit is set in the example config. Groq documents default non-retention for inference content with reliability/abuse logging exceptions; the in-app notice conveys this.
+- Added a mocked Groq SDK adapter test, including expected strict schema request shape, usage mapping, and rejection of invalid output. No Groq or OpenAI API call was made and no generated AI result was fabricated. No `.env.local` contents were read or copied; only empty `.env.example` values were edited.
+- Updated README provider setup, model/rate-limit notes, privacy behavior, mock-test disclosure, and manual verification guidance. No Phase 7 work, commit, or push was performed.
+
+| Extension check | Result |
+|---|---|
+| `npm test` | Passed: 5 files, 34 tests. The Groq SDK adapter was exercised with a mocked client; no external provider request or charge occurred. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed. Next.js compiled and emitted the existing authenticated AI drafting and reviewer workspace routes. |
+| `npm audit` | Passed: 0 vulnerabilities. |
+| Live Groq/OpenAI or hosted Supabase | Not performed. Provider credentials, account tier/limits, model availability in a live account, hosted migrations, and live UI consent/privacy behavior remain unverified. |
+
+No credentials or confidential reviewer content were accessed or recorded. Earlier phase evidence and limitations remain unchanged.
+
+### Owner-reported live verification (2026-12-01)
+
+The project owner reports successfully applying the Phase 6 migration to hosted Supabase; creating a reviewer comment; manually creating and completing a revision task; confirming the AI-disabled fallback; and using live Groq with `openai/gpt-oss-20b` to generate three revision-task drafts. The owner confirmed acceptance and persistence of one AI task and discarded another unaccepted draft. These results are owner-reported and were not independently reproduced during this finalization. No live OpenAI verification is claimed, and no additional live AI requests were made.
+
+The earlier limitations remain: live OpenAI behavior and other provider/error/budget scenarios, hosted auth/RLS beyond the reported migration, and accessibility/responsive review were not verified here. Phase 7 was not started.
