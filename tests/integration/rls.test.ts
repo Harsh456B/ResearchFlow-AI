@@ -74,6 +74,27 @@ describe("Phase 2 PostgreSQL schema and row-level security", () => {
     await expect(db.query("insert into public.projects (owner_id, title) values ($1, $2)", [userB, "Synthetic spoof"])).rejects.toThrow(/row-level security/i);
   });
 
+  it("supports authenticated manuscript create, view, edit, archive, restore, and delete", async () => {
+    await assumeUser(userA);
+    const inserted = await db.query<{ id: string; title: string; status: string; archived_at: string | null }>(
+      "insert into public.projects (owner_id, title, description, status) values ($1, $2, $3, $4) returning id, title, status, archived_at",
+      [userA, "Synthetic CRUD manuscript", "Synthetic details", "drafting"],
+    );
+    const id = inserted.rows[0]!.id;
+    expect(inserted.rows[0]).toMatchObject({ title: "Synthetic CRUD manuscript", status: "drafting", archived_at: null });
+    const viewed = await db.query("select title from public.projects where id = $1", [id]);
+    expect(viewed.rows[0]).toEqual({ title: "Synthetic CRUD manuscript" });
+    await db.query("update public.projects set title = $1 where id = $2 and owner_id = $3", ["Edited synthetic manuscript", id, userA]);
+    await db.query("update public.projects set archived_at = now() where id = $1 and owner_id = $2", [id, userA]);
+    const archived = await db.query<{ status: string; archived_at: string | null }>("select status, archived_at from public.projects where id = $1", [id]);
+    expect(archived.rows[0]?.status).toBe("drafting");
+    expect(archived.rows[0]?.archived_at).not.toBeNull();
+    await db.query("update public.projects set archived_at = null where id = $1 and owner_id = $2", [id, userA]);
+    expect((await db.query("select id from public.projects where id = $1 and archived_at is null", [id])).rows).toHaveLength(1);
+    await db.query("delete from public.projects where id = $1 and owner_id = $2", [id, userA]);
+    expect((await db.query("select id from public.projects where id = $1", [id])).rows).toHaveLength(0);
+  });
+
   it("enforces schema constraints and parent-child ownership relationships", async () => {
     await assumeUser(userA);
     await expect(db.query("insert into public.projects (owner_id, title) values ($1, $2)", [userA, "   "])).rejects.toThrow(/check constraint/i);

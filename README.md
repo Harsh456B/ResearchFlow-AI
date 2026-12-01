@@ -1,6 +1,6 @@
 # ResearchFlow AI
 
-A focused publication tracking workspace for an individual researcher. Build Phase 2 adds Supabase email/password authentication, session handling, a first schema migration, and row-level security. Manuscript and related records still use the Phase 1 synthetic dashboard; CRUD workflows, Crossref, and reviewer AI remain later work.
+A focused publication tracking workspace for an individual researcher. Build Phase 3 connects manuscript management to the Phase 2 Supabase database. Crossref and reviewer AI remain later work.
 
 ## Run locally
 
@@ -45,11 +45,17 @@ npm test
 npm run build
 ```
 
+## Manuscript management
+
+After signing in, open **Manuscripts** to create, view, edit, archive/restore, or delete your records. Search matches manuscript titles; status, archive visibility, sort field, and sort direction are available above the list. The dashboard's **New manuscript** button opens the creation form. The API uses the current Supabase session and filters operations by the verified user; the database RLS policies remain enabled. Archive sets `archived_at` and preserves the manuscript's workflow status. Delete asks for confirmation and cascades to linked submissions and their dependent records.
+
+For manual live CRUD verification, use a dedicated test account and synthetic titles/details in a development or test Supabase project. Create a manuscript, confirm it appears in the list and dashboard navigation, open it, edit and save the title/description/status, search and filter it, archive it and check the Archived list, restore it, then delete it after the confirmation prompt and confirm it no longer appears. To check user scoping, sign in as a second test account and confirm the first account's synthetic record is not listed and its detail URL returns not found. Do not use confidential manuscript content for this check.
+
 ## Application structure
 
-- `src/app/` contains App Router pages, auth actions, callback handling, and global styles.
-- `src/components/` contains shared workspace and auth UI.
-- `src/lib/supabase/` contains browser/server clients, public config, and the server-side identity check.
-- `src/lib/schemas/` contains Zod auth validation.
-- `supabase/migrations/` contains versioned SQL; `tests/` covers schema/RLS and auth validation.
-- Crossref lookups, manuscript CRUD, reviewer AI, and data repositories are not implemented in Phase 2.
+- `src/app/` contains App Router pages, authenticated manuscript API routes, auth actions, callback handling, and global styles.
+- `src/components/` contains shared workspace, auth, and manuscript UI.
+- `src/lib/supabase/` contains browser/server clients, public config, and server-side identity checks.
+- `src/lib/schemas/` contains Zod auth and manuscript validation.
+- `supabase/migrations/` contains versioned SQL; `tests/` covers schema/RLS, auth, and manuscript validation/CRUD.
+- Crossref DOI verification and reviewer AI task drafting are not implemented yet. Manuscript CRUD is available in Phase 3; submission, citation, reviewer-comment, and revision-task workflows remain future scope.

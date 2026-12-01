@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { signInSchema, signUpSchema } from "@/lib/schemas/auth";
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
+import { manuscriptInputSchema, manuscriptListQuerySchema, manuscriptPatchSchema } from "@/lib/schemas/manuscript";
 
 const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const originalKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -52,5 +53,23 @@ describe("authentication input validation", () => {
 
     process.env.NEXT_PUBLIC_SITE_URL = "javascript:alert(1)";
     expect(getSupabasePublicConfig()).toBeNull();
+  });
+});
+
+describe("manuscript input validation and list filters", () => {
+  it("trims required titles and normalizes empty descriptions", () => {
+    expect(manuscriptInputSchema.parse({ title: "  Synthetic title  ", description: "  ", status: "drafting" })).toMatchObject({ title: "Synthetic title", description: null, status: "drafting" });
+  });
+
+  it("rejects blank titles, oversized titles, and unknown statuses", () => {
+    expect(manuscriptInputSchema.safeParse({ title: "   " }).success).toBe(false);
+    expect(manuscriptInputSchema.safeParse({ title: "x".repeat(301) }).success).toBe(false);
+    expect(manuscriptInputSchema.safeParse({ title: "Synthetic", status: "published" }).success).toBe(false);
+  });
+
+  it("allows partial edits and supplies safe list defaults", () => {
+    expect(manuscriptPatchSchema.parse({ title: "Updated synthetic title" })).toEqual({ title: "Updated synthetic title" });
+    expect(manuscriptListQuerySchema.parse({})).toEqual({ search: "", status: "all", archived: "exclude", sort: "updated", direction: "desc" });
+    expect(manuscriptListQuerySchema.safeParse({ sort: "owner_id" }).success).toBe(false);
   });
 });

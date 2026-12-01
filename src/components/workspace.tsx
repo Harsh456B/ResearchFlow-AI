@@ -60,7 +60,7 @@ const manuscripts = [
 
 export function Dashboard() {
   return <Workspace active="Dashboard">
-    <section className="welcome-row"><div><div className="eyebrow"><span className="live-dot" /> TUESDAY, DECEMBER 1, 2026 · SAMPLE DATA</div><h1>Good morning, Harsh <span className="wave">✳</span></h1><p className="welcome-sub">Here’s what’s happening across your research today.</p></div><button className="primary-button" type="button"><span>＋</span> New manuscript</button></section>
+    <section className="welcome-row"><div><div className="eyebrow"><span className="live-dot" /> TUESDAY, DECEMBER 1, 2026 · SAMPLE DATA</div><h1>Good morning, Harsh <span className="wave">✳</span></h1><p className="welcome-sub">Here’s what’s happening across your research today.</p></div><Link className="primary-button" href="/manuscripts/new"><span>＋</span> New manuscript</Link></section>
     <section className="stats-grid" aria-label="Research overview">
       <article className="stat-card"><div className="stat-top"><span>Active manuscripts</span><span className="stat-symbol purple">▤</span></div><div className="stat-number">08 <span className="stat-change positive">↗ 2</span></div><div className="stat-foot">Across 5 journals</div><div className="mini-bars"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div></article>
       <article className="stat-card"><div className="stat-top"><span>In peer review</span><span className="stat-symbol blue">◉</span></div><div className="stat-number">03</div><div className="stat-foot">Across 2 journals</div><div className="stat-progress"><span style={{ width: "58%" }} /></div></article>

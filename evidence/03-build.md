@@ -45,7 +45,7 @@ For local setup, copy `.env.example` to `.env.local`, set the Supabase project U
 - Supabase and OpenAI configuration variable names are present as empty examples. No SDK clients, API calls, credentials, database, authentication, persistence, DOI lookup, or AI behavior were added.
 - Preserved the existing `docs/` and Git history. No commit or push was made.
 - Reviewed and refined the Phase 1 dashboard: manuscript titles now wrap within their cells, horizontal scrolling is contained to the manuscript table, and tablet/mobile layout rules keep the main content within its available width while retaining the purple-white design.
-- Corrected the synthetic next-deadline summary from May 28 to Dec 10, 2026, matching the December 1 sample date, the ìin 9 daysî label, manuscript row, and agenda.
+- Corrected the synthetic next-deadline summary from May 28 to Dec 10, 2026, matching the December 1 sample date, the ‚Äúin 9 days‚Äù label, manuscript row, and agenda.
 - Updated page metadata to identify ResearchFlow AI and describe its manuscript/reviewer workflow; added a matching purple ResearchFlow SVG application icon and removed the generic starter favicon.
 
 ## Verification performed
@@ -73,3 +73,29 @@ For local setup, copy `.env.example` to `.env.local`, set the Supabase project U
 ## Launch locally
 
 From the repository root, run `npm install`, then `npm run dev`, and open `http://localhost:3000`. Phase 1 does not require `.env.local` or provider credentials. For later integration work, copy `.env.example` to `.env.local` and populate secrets only in the local environment or host secret store; never commit real values.
+
+## Phase 3 ‚Äî Manuscript Management (2026-12-01)
+
+### Work completed
+
+- Re-read `AGENTS.md`, `docs/02-plan.md`, and this evidence before implementation. Limited work to manuscript management; submission, citation, Crossref, and reviewer AI flows were not added.
+- Connected the Manuscripts UI to authenticated same-origin API routes backed by the existing request-scoped Supabase client. Each operation verifies the Supabase identity, filters by that user's ID, and remains subject to the existing `projects` RLS policy. No service-role client is used.
+- Implemented create, list/view, edit, confirmed delete, archive, and restore against the approved `projects` fields: title, description, status, archive timestamp, and timestamps. Archive/restore changes `archived_at` and preserves the manuscript workflow status.
+- Added title search, status and archive visibility filters, and sorting by updated date, created date, title, or status in either direction. Added loading, empty, success, and safe error states.
+- Reviewed the owner-reported search plus status-filter no-match behavior. The list could accept overlapping requests and let an older response overwrite results for the latest filters; added a latest-request guard. This is a code-level mitigation, not a live verification of search/filter behavior.
+- Added responsive purple-white manuscript list, detail, and create/edit forms. The dashboard's New manuscript button now opens the creation form.
+- Added Zod unit coverage and synthetic PGlite integration coverage for manuscript CRUD and archive/restore. Updated README usage and manual live CRUD verification steps.
+
+### Verification performed
+
+| Check | Result |
+|---|---|
+| `npm test` | Passed: 2 files, 14 tests. Includes 8 unit tests and 6 PGlite integration tests; synthetic CRUD and archive/restore checks passed. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed. Next.js compiled `/api/manuscripts`, `/api/manuscripts/[id]`, `/manuscripts`, `/manuscripts/new`, and `/manuscripts/[id]` as dynamic routes. |
+| Owner-reported live manuscript CRUD | Project owner manually verified live manuscript creation, viewing, editing, archive and restore, listing, and deletion. The owner reported that a combined search and status filter initially showed no matches and the manuscript appeared after resetting filters. The request-ordering mitigation above was made after reviewing the code; live search/filter behavior has not been re-verified. |
+| Cross-account isolation | Not tested live. Server-side identity scoping and database RLS are present; a second-account isolation check remains unverified. |
+| Credentials / `.env.local` | `.env.local` matches the `.gitignore` environment-secret rule and is not tracked. No credentials are recorded in evidence. |
+
+All test records were synthetic. No credentials, confirmation tokens, or confidential manuscript data were added to evidence. Phase 1 evidence, including the mobile viewport limitation, and the Phase 2 owner-reported live auth/migration results above are retained.
