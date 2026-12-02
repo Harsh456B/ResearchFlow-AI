@@ -49,6 +49,12 @@ npm test
 npm run build
 ```
 
+## Live dashboard
+
+After signing in, the Dashboard loads records through the authenticated session and existing Supabase row-level security. Active manuscripts exclude archived records; **Under review submissions** counts submissions whose status is `under_review`; **Open revision tasks** counts tasks whose status is `open`. The recent manuscript table links to each manuscript, and **Coming up** shows up to three deadlines due today or later, excluding overdue and completed entries. Submission and revision-task deadline links open their matching records. Loading, no-record, and request-error states are shown in the dashboard.
+
+For manual live verification, use a dedicated test account and synthetic records. Create active and archived manuscripts, submissions in Under review and other statuses, plus open and completed tasks; confirm each dashboard count follows the labels and does not include archived/completed records. Update a manuscript and confirm recent-manuscript ordering and its link. Add deadline dates in the past, today, and the future across expected decisions, revision deadlines, and tasks; confirm Coming up excludes past and completed dates, includes today/future dates in order, and each link opens its matching submission/task. Repeat with an empty account and a second account to check empty states and user scoping. Sign out or temporarily use an unconfigured test environment to inspect the request-error state. Automated tests use synthetic data and do not verify hosted Supabase or browser navigation.
+
 ## Manuscript management
 
 After signing in, open **Manuscripts** to create, view, edit, archive/restore, or delete your records. Search matches manuscript titles; status, archive visibility, sort field, and sort direction are available above the list. The dashboard's **New manuscript** button opens the creation form. The API uses the current Supabase session and filters operations by the verified user; the database RLS policies remain enabled. Archive sets `archived_at` and preserves the manuscript's workflow status. Delete asks for confirmation and cascades to linked submissions and their dependent records.

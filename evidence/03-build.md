@@ -263,3 +263,57 @@ Live expected-decision dates, Overdue and Due today classification, the **Open t
 | `npm run build` | Passed; production build emitted `/deadlines` and `/api/deadlines`. |
 
 These are local automated checks; they do not independently verify the owner-reported live results or the remaining unverified live scenarios above.
+
+## Phase 8 — Live Dashboard Integration (2026-12-02)
+
+### Work completed
+
+- Re-read `AGENTS.md`, `docs/02-plan.md`, and the complete existing build evidence. Read the installed Next.js Route Handler guide before adding the dashboard endpoint. Work stayed within the authorized dashboard integration; the official Test stage was not started.
+- Replaced the dashboard's sample metrics, names, dates, and trends with data loaded from a new authenticated `/api/dashboard` route. It uses the request-scoped Supabase client, verifies the signed-in claims, scopes manuscript/submission/task queries to that owner, and leaves existing RLS in force. No credentials or service-role client are used.
+- Added live counts for non-archived active manuscripts, submissions with `under_review` status, and open revision tasks. Labels state exactly what each count includes. Recent active manuscripts are ordered by `updated_at` and link to their manuscript records.
+- Built dashboard deadlines from expected-decision dates, submission revision deadlines, and task due dates using the shared date-only and `classifyDeadline` logic. The next deadline and up to three Coming up entries include Due today and Upcoming only; overdue and Completed entries are excluded. Links target the matching submission or revision task.
+- Added loading, retryable request-error, and empty-list states while keeping the existing purple-white dashboard cards, panels, and responsive layout. Updated README instructions for synthetic manual verification.
+- Added synthetic unit coverage for the three totals, recent active manuscripts, nearest actionable deadline ordering with completed/overdue exclusion, and empty data.
+
+### Verification performed
+
+| Check | Result |
+|---|---|
+| `npm test` | Passed: 7 files, 39 tests, including dashboard helper tests. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed; production build emitted dynamic `/api/dashboard` and `/` routes. |
+
+Live Supabase requests, account isolation in a hosted environment, browser navigation, visual/responsive review, and live empty/error behavior were not performed. Automated tests use only synthetic records and do not verify hosted RLS. Earlier phase evidence and limitations are preserved. No credentials or confidential manuscript content were accessed or recorded. No commit or push was made; the official Test stage was not started.
+
+### Owner-reported dashboard browser check (2026-12-02)
+
+The project owner reports that the dashboard showed 1 active manuscript, 0 under-review submissions, and 1 open revision task. “Synthetic Manuscript Example” appeared in Recent manuscripts. The Example Journal revision deadline (example date) appeared as Next deadline and in Coming up. The completed revision task was absent from Coming up. These browser results are owner-reported and were not independently reproduced during this finalization.
+
+Link clicks, live empty/error states, and cross-user isolation remain unverified for this dashboard check. The automated checks below use synthetic data and do not independently confirm these live results.
+
+### Phase 8 finalization checks (2026-12-02)
+
+| Check | Result |
+|---|---|
+| `npm test` | Passed: 7 files, 39 tests. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed; production build emitted dynamic `/api/dashboard` and `/` routes. |
+
+These are local automated checks and do not start the official Test stage. The owner-reported browser results and stated unverified scenarios remain as described above.
+
+### Phase 8 hydration fix (2026-12-02)
+
+- Fixed the dashboard header date mismatch: the server rendered `WEDNESDAY, 2 DECEMBER 2026` while the browser rendered `WEDNESDAY, DECEMBER 2, 2026`. The header now renders the stable label `TODAY` in server HTML and the initial client render. After mount, a scheduled browser update appends the date formatted with the browser's locale and local time zone. No hydration-warning suppression was added. Deadline classification continues to use the browser's local date through `localDateKey(new Date())`.
+- Tried to inspect and freshly reload the dashboard in the browser twice. Browser verification could not be completed because the computer-use connection reported `Computer Use native pipe is unavailable: failed to connect native pipe: The system cannot find the file specified.` Therefore the corrected label after hydration and absence of a hydration warning have not been visually confirmed in a browser.
+
+| Follow-up check | Result |
+|---|---|
+| `npm test` | Passed: 7 files, 39 tests. |
+| `npm run lint` | Passed. The first run flagged synchronous state setting inside an effect; the post-mount date update was scheduled with `requestAnimationFrame`, and lint passed on rerun. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed; production build emitted dynamic `/api/dashboard` and `/` routes. |
+| Fresh dashboard browser reload | Not verified: computer-use browser connection failed as described above. |
+
+These automated results are local checks and do not independently verify hydration in a live browser. The official Test stage was not started, and no push was made.
