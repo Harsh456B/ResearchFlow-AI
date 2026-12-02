@@ -224,3 +224,42 @@ No credentials or confidential reviewer content were accessed or recorded. Earli
 The project owner reports successfully applying the Phase 6 migration to hosted Supabase; creating a reviewer comment; manually creating and completing a revision task; confirming the AI-disabled fallback; and using live Groq with `openai/gpt-oss-20b` to generate three revision-task drafts. The owner confirmed acceptance and persistence of one AI task and discarded another unaccepted draft. These results are owner-reported and were not independently reproduced during this finalization. No live OpenAI verification is claimed, and no additional live AI requests were made.
 
 The earlier limitations remain: live OpenAI behavior and other provider/error/budget scenarios, hosted auth/RLS beyond the reported migration, and accessibility/responsive review were not verified here. Phase 7 was not started.
+
+## Phase 7 — Deadline Management (2026-12-02)
+
+### Work completed
+
+- Re-read `AGENTS.md`, `docs/02-plan.md`, and the full build evidence before starting Phase 7. Read the installed Next.js App Router Route Handler guide before adding the deadline endpoint. Work was limited to deadline management; Phase 8 was not started.
+- Replaced the Deadlines placeholder with an authenticated page and added `/api/deadlines`. The endpoint verifies the signed-in Supabase claims and queries expected decision dates, revision deadlines, and revision-task due dates through the existing request-scoped Supabase client and owner RLS. It does not use service-role credentials or accept user IDs from the browser. No schema migration was needed.
+- Added list and month calendar views, filters for manuscript, deadline type, and deadline classification, and Overdue, Due today, Upcoming, and Completed groups. Submission links target the corresponding submission card; task links open the reviewer-task workspace. Terminal submission statuses, completed tasks, and archived manuscript records are classified Completed.
+- Preserved the purple-white workspace styling and added responsive layouts for the controls, list, and calendar. Date-only records are read from the persisted ISO date component (dates are stored by existing flows at UTC noon); classification compares `YYYY-MM-DD` keys, while today and calendar navigation use the browser's local calendar date to avoid UTC-midnight date shifts.
+- Added unit tests with synthetic date values for overdue/today/upcoming/completed boundaries and date-only key handling. Added README manual verification steps for synthetic records, filters, links, account isolation, and timezone changes.
+
+### Verification performed
+
+| Check | Result |
+|---|---|
+| `npm test` | Passed: 6 files, 36 tests. Deadline classification tests use synthetic dates; no hosted Supabase request was made. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed. Next.js emitted dynamic `/deadlines` and `/api/deadlines` routes. |
+| Live Supabase, browser, and timezone verification | Not performed. Follow the synthetic-data manual checklist in `README.md`; hosted auth/RLS behavior, visual/keyboard review, and behavior after changing browser timezone remain unverified. |
+
+No credentials or confidential manuscript data were accessed or recorded. No commit or push was made. Phase 8 was not started.
+
+### Owner-reported live verification
+
+The project owner reports that the list view showed the Example Journal revision deadline (example date) as Upcoming and “Example completed task” (example date) as Completed; the calendar showed both entries on their correct December dates; combined manuscript, deadline-type, and status filters returned only the Example Journal revision deadline; and **Open submission** navigated to the correct Example Journal record. These are owner-reported checks and were not independently reproduced in this run.
+
+Live expected-decision dates, Overdue and Due today classification, the **Open task** link, and behavior after changing the browser time zone remain unverified. Other hosted Supabase, browser, keyboard/accessibility, and responsive behavior remain unverified as described above. No credentials or confidential manuscript content were accessed or recorded. Phase 8 was not started.
+
+### Phase 7 finalization checks (2026-12-02)
+
+| Check | Result |
+|---|---|
+| `npm test` | Passed: 6 files, 36 tests. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed (`tsc --noEmit`). |
+| `npm run build` | Passed; production build emitted `/deadlines` and `/api/deadlines`. |
+
+These are local automated checks; they do not independently verify the owner-reported live results or the remaining unverified live scenarios above.

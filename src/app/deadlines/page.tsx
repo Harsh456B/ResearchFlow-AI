@@ -1,5 +1,6 @@
-import { SectionPage } from "@/components/workspace";
+import { DeadlineManager } from "@/components/deadlines";
+import { Workspace } from "@/components/workspace";
 
 export default function Page() {
-  return <SectionPage title="Deadlines" description="See important dates and revision milestones in one place." />;
+  return <Workspace active="Deadlines"><DeadlineManager /></Workspace>;
 }
