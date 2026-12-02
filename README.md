@@ -1,100 +1,129 @@
 # ResearchFlow AI
 
-A focused publication tracking workspace for an individual researcher. Build Phase 6 adds reviewer feedback, revision tasks, and user-reviewed AI task drafts.
+ResearchFlow AI is a focused publication tracking workspace for an individual researcher. It supports manuscript and journal-submission tracking, citations with optional Crossref DOI checks, reviewer comments, revision tasks, and a dashboard for deadlines and current work. It is scoped as a one-month solo-project MVP, not a reference manager, submission service, collaboration platform, or general-purpose AI writing system.
 
-## Run locally
+See the [Codex Evidence Pack index](evidence/README.md) for the recorded project activities, verification results, and limitations.
 
-Requirements: Node.js 20.9 or newer, npm, and (for a local Supabase stack) Docker Desktop.
+## Implemented features
 
-1. Install dependencies with `npm install`.
-2. Copy `.env.example` to `.env.local` and fill in the Supabase project URL and publishable key. Set `NEXT_PUBLIC_SITE_URL` to the app origin (`http://localhost:3000` locally). AI remains disabled unless the server-only variables are explicitly configured after checking current prices and provider data controls.
-3. Start the Next.js app with `npm run dev` and open [http://localhost:3000](http://localhost:3000).
+- Email/password sign-in and a private, session-protected workspace backed by Supabase Auth and PostgreSQL row-level security (RLS).
+- Create, edit, search, archive, restore, and delete manuscripts. Deleting a manuscript cascades to its submission and related records.
+- Create and manage journal submissions, their status, version, and key dates.
+- Add, edit, search, and delete manuscript-linked citations. DOI values are normalized and duplicates within one manuscript are rejected. A user can explicitly request a Crossref lookup and review metadata before applying it; manual citation entry remains available.
+- Record reviewer comments and create, edit, complete, reopen, or delete revision tasks. Manual task entry is available regardless of AI configuration.
+- View manuscript, submission, task, and deadline information on the dashboard and Deadlines page. Date-only entries are displayed by their date component; “today” follows the browser's local calendar date.
+- Optionally draft revision-task suggestions from one selected reviewer comment through OpenAI or Groq. The user opts in per request and reviews, edits, accepts, or discards each draft. Drafts are not stored until accepted.
 
-Without Supabase credentials, the login and registration screens render, but auth actions show a setup message and private routes redirect to login. Restart the dev server after changing values. For production, provide `NEXT_PUBLIC_` values in the environment used to build the app because Next.js inlines these public variables into client bundles. Never commit `.env.local` or service-role credentials. The browser-visible publishable key is safe to expose only with the included RLS policies applied. The optional server-side `SUPABASE_SERVICE_ROLE_KEY` is used only by protected Phase 6 usage-counter RPCs; the browser never receives it, and those RPCs are not executable by authenticated PostgREST clients.
+PDF retrieval-augmented generation, journal recommendations, automated submission, team collaboration, portable export, automated account deletion, and general AI writing are not implemented. Manuscripts can be deleted in the app, but an account/data deletion request path and backup-retention process must be defined by the deployment owner before real research data is entered. A private pilot still requires deployment and privacy review.
 
-## Supabase project setup
+## Requirements and Windows PowerShell setup
 
-1. Create a development/test Supabase project. Before using real manuscript or reviewer content, decide whether Supabase hosting, region, access, retention, and deletion behavior are acceptable for that data.
-2. In the project API settings, copy the Project URL and publishable key into `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`. Set `NEXT_PUBLIC_SITE_URL` to the same origin used to open the app.
-3. Enable Email provider authentication. Set the Site URL to the app URL and add `http://localhost:3000/auth/callback` to the redirect URL allowlist for local email confirmation. Configure the equivalent deployed HTTPS callback before deployment.
-4. Restart `npm run dev` after changing environment variables. Use `/register` to create an account; if email confirmation is enabled, confirm through the provider email before signing in.
+Requirements: Node.js 20.9 or newer, npm, and Docker Desktop if you want to run the local Supabase stack.
 
-`.env.example` contains placeholders only. Do not put real credentials in source, screenshots, logs, or examples. `SUPABASE_SERVICE_ROLE_KEY` is intentionally not needed by the application and must never be exposed in the browser. The database client uses each request's Supabase session so Postgres RLS remains the final user-data boundary.
+From the repository root in PowerShell:
 
-Crossref DOI lookup is public and requires no API key. Optionally set the server-only `CROSSREF_MAILTO` value in `.env.local` to identify requests to Crossref's polite pool; never prefix it with `NEXT_PUBLIC_`. Lookups run only when a signed-in user requests them. DOI metadata appears as a suggestion and is copied into the citation form only after the user chooses **Use Crossref metadata**. Saving citation metadata remains a separate action. Manual entry and editing work when Crossref cannot find a DOI or is unavailable.
+```powershell
+npm ci
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
+```
+
+Edit `.env.local` in a local editor. At minimum, set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `NEXT_PUBLIC_SITE_URL` for a configured Supabase project. Use `http://localhost:3000` for the local app origin. The publishable key is browser-visible; the included RLS policies must be applied. Never put service-role or AI provider keys in a `NEXT_PUBLIC_` variable.
+
+In Supabase Auth, configure the Email provider, the local Site URL, and the callback URL `http://localhost:3000/auth/callback`. If email confirmation is enabled, confirm the address before signing in. `/register` currently allows account registration, and the repository's local `supabase/config.toml` has signup enabled. Use a dedicated test project and synthetic records during development. For a hosted private pilot, provision intended accounts and disable public signups in Supabase Auth.
+
+Without Supabase URL/key configuration, the login and registration pages render, private pages redirect to login, and auth/data actions cannot run. Automated tests use synthetic records and an in-memory PGlite database; they do not need live Supabase credentials.
 
 ## Database migrations
 
-The migration in `supabase/migrations/` creates the planned MVP tables and constraints, indexes, update timestamps, and owner-scoped policies. Auth identities remain in Supabase-managed `auth.users`; manuscript content is separate and cascades when its owning user or parent record is deleted.
+Apply the repository migrations in filename order:
 
-Phase 6 adds `20261202100000_phase_6_ai_usage_reservations.sql`; apply all migrations in order before using reviewer comments and tasks. The AI usage RPCs reserve daily request capacity and monthly estimated spend atomically for the signed-in user. They store aggregate token and cost counters only. Do not apply migrations to a hosted project without reviewing the target and pending migration list first.
+1. `supabase/migrations/20261201000000_phase_2_schema.sql` — creates the project, submission, citation, reviewer-comment, revision-task, and AI-usage tables, constraints, indexes, triggers, and owner-scoped RLS policies.
+2. `supabase/migrations/20261201120000_phase_4_citations.sql` — enforces case-insensitive DOI uniqueness per manuscript.
+3. `supabase/migrations/20261202100000_phase_6_ai_usage_reservations.sql` — adds the server-only AI usage reservation and reconciliation functions and restricts authenticated access to usage-counter writes.
 
-For a local database, install the Supabase CLI using the [official CLI instructions](https://supabase.com/docs/guides/local-development/cli/getting-started), ensure Docker Desktop is running, then use:
+To start and initialize a **local** Supabase stack (Docker Desktop must be running):
 
-```sh
+```powershell
 npx supabase start
 npx supabase db reset
 ```
 
-`db reset` applies migrations from scratch and deletes/recreates the local database. It is for local development only. For an intentionally selected development or staging project, authenticate and link the CLI, review the pending migration list, then run `npx supabase db push --dry-run --remote` followed by `npx supabase db push --remote`. Do not use remote reset on a project with data you need to keep. Do not push migrations from this task.
+`db reset` deletes and recreates the local database, then applies all migrations. Use it only for local development data you can discard.
 
-The migration tests use PGlite (an in-memory Postgres-compatible engine) with synthetic users. They exercise the real SQL policies and constraints without Supabase credentials. A full local Supabase stack or hosted project was not required for those tests; confirm the migration in a local Supabase stack and a dedicated test project before pilot use.
+For an intentionally selected development or staging project, review the target before applying anything. After installing the Supabase CLI if needed, link and inspect the pending migrations:
 
-## Checks
+```powershell
+npx supabase login
+npx supabase link --project-ref YOUR_PROJECT_REF
+npx supabase db push --dry-run --remote
+npx supabase db push --remote
+```
 
-```sh
+The final command applies migrations to the linked remote project. Do not use remote reset on data you need to keep. Do not apply migrations to production without reviewing the project, pending changes, and rollback plan. No migration or hosted Supabase change is performed by the commands in this README unless you run them.
+
+## Environment variables
+
+Variable names and blank placeholders are maintained in [.env.example](.env.example). Do not paste secret values into source, evidence, logs, or screenshots; `.env.local` is ignored by Git.
+
+| Variable | Needed for | Notes |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Authenticated app | Supabase project URL. Public configuration. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Authenticated app | Browser-visible publishable/anon key; safe only with correct RLS. |
+| `NEXT_PUBLIC_SITE_URL` | Auth callback | App origin used for confirmation redirects; local default is `http://localhost:3000`. |
+| `CROSSREF_MAILTO` | Optional DOI lookup | Optional contact value for Crossref identification; server-side only. |
+| `AI_ENABLED` | Optional AI drafting | Must be exactly `true` to enable AI; `.env.example` defaults to `false`. |
+| `AI_PROVIDER` | Optional AI drafting | `openai` or `groq`. |
+| `AI_MODEL` | Optional AI drafting | A model currently supporting the adapter's structured JSON output. Verify availability before enabling. |
+| `OPENAI_API_KEY` | OpenAI option | Server-only secret; fill only when using OpenAI. |
+| `GROQ_API_KEY` | Groq option | Server-only secret; fill only when using Groq. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional AI usage controls | Server-only key used for protected usage-counter RPCs. Never expose it in browser code. |
+| `AI_PRICING_VERIFIED_AT` | Optional AI drafting | Date (`YYYY-MM-DD`) when the selected model's input/output prices were checked; must be no more than 30 days old. |
+| `AI_MAX_INPUT_CHARS` | Optional AI drafting | Positive integer, at most 20,000. |
+| `AI_MAX_OUTPUT_TOKENS` | Optional AI drafting | Positive integer, at most 10,000. |
+| `AI_DAILY_REQUEST_LIMIT` | Optional AI drafting | Positive integer, at most 100 requests per account per day. |
+| `AI_MONTHLY_SPEND_LIMIT_USD` | Optional AI drafting | Positive per-account monthly estimated-spend limit in USD. No default amount is selected. |
+| `AI_INPUT_PRICE_PER_1M_USD` | Optional AI drafting | Current selected-model input price per million tokens in USD. |
+| `AI_OUTPUT_PRICE_PER_1M_USD` | Optional AI drafting | Current selected-model output price per million tokens in USD. |
+
+Keep every AI variable blank or `AI_ENABLED=false` to run with AI disabled. The reviewer-comment workspace and manual task workflow continue to work; an AI request fails closed when configuration is missing, stale, or over its configured usage limit. Crossref lookup is separate and is made only after a user explicitly requests a DOI check.
+
+## Optional AI configuration: Groq or OpenAI
+
+AI is optional. Configure it only after reviewing the selected provider's current terms, retention behavior, model support, pricing, and organizational permission for the specific reviewer comments. The AI action sends only the single comment selected by the user; do not send confidential content unless its use has been approved. No manuscript, other comments, reviewer label, or account details are included in that adapter request.
+
+To enable one provider, set `AI_ENABLED=true`, select `AI_PROVIDER=openai` or `AI_PROVIDER=groq`, provide only the corresponding server-side key, choose `AI_MODEL`, and fill in all numeric limits and current input/output prices. Set `AI_PRICING_VERIFIED_AT` to the date those official rates were checked. OpenAI uses the Responses API with storage disabled. Groq uses Chat Completions with strict JSON Schema output. The runtime currently allows these Groq model identifiers: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, and `meta-models/muse-spark-open`. This code allowlist does not guarantee that any model remains available to a particular account; check the provider before enabling it. OpenAI model availability is likewise deployment-configured.
+
+The configured monthly amount is a **per-account estimated spend limit**, enforced by atomically reserving the bounded request cost before a provider call and reconciling reported usage when available. It is not a global application or organization budget. Public account registration is currently available, so multiple accounts could each consume their own allowance. Before exposing an AI-enabled deployment, provision only intended pilot accounts, disable public signups in Supabase Auth, and set provider-side organization spend/usage limits. Those deployment controls were not verified as part of this repository work. If reliable controls or acceptable provider terms are unavailable, leave AI disabled and use manual tasks.
+
+Automated AI tests use mocked provider responses; they make no OpenAI or Groq API call and incur no provider charge. For provider setup and data handling, review the official [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data), [OpenAI pricing](https://platform.openai.com/pricing/), [Groq data controls](https://console.groq.com/docs/your-data), [Groq structured outputs](https://console.groq.com/docs/structured-outputs), and [Groq model/pricing information](https://console.groq.com/docs/models) before configuring the integration.
+
+## Run and verify
+
+Start the development server:
+
+```powershell
+npm run dev
+```
+
+Open `http://localhost:3000`. Stop the server with `Ctrl+C`. To run the compiled production app locally, run `npm run build` and then `npm run start`.
+
+Run the repository checks from the project root:
+
+```powershell
 npm run lint
 npm run typecheck
 npm test
 npm run build
 ```
 
-## Live dashboard
+`npm test` runs Vitest unit and PGlite integration tests with synthetic data and mocked Crossref/AI responses. These checks do not run browser E2E or verify a hosted Supabase session.
 
-After signing in, the Dashboard loads records through the authenticated session and existing Supabase row-level security. Active manuscripts exclude archived records; **Under review submissions** counts submissions whose status is `under_review`; **Open revision tasks** counts tasks whose status is `open`. The recent manuscript table links to each manuscript, and **Coming up** shows up to three deadlines due today or later, excluding overdue and completed entries. Submission and revision-task deadline links open their matching records. Loading, no-record, and request-error states are shown in the dashboard.
+## Privacy and verification status
 
-For manual live verification, use a dedicated test account and synthetic records. Create active and archived manuscripts, submissions in Under review and other statuses, plus open and completed tasks; confirm each dashboard count follows the labels and does not include archived/completed records. Update a manuscript and confirm recent-manuscript ordering and its link. Add deadline dates in the past, today, and the future across expected decisions, revision deadlines, and tasks; confirm Coming up excludes past and completed dates, includes today/future dates in order, and each link opens its matching submission/task. Repeat with an empty account and a second account to check empty states and user scoping. Sign out or temporarily use an unconfigured test environment to inspect the request-error state. Automated tests use synthetic data and do not verify hosted Supabase or browser navigation.
+Use synthetic records for demos and tests. The application stores account-linked manuscript metadata, citations, submissions, reviewer comments, tasks, and aggregate AI usage counters in the configured Supabase project. It stores no unaccepted AI drafts or raw prompt/response logs. Review the host, region, access, retention, backups, and account/data deletion procedure before entering real research content. Public DOI lookups are sent to Crossref only after the user requests them.
 
-## Manuscript management
+Dedicated-account browser E2E and live cross-account isolation remain **unverified**. The test evidence records a local signed-out redirect check and synthetic RLS tests, but those are not substitutes for live account/browser verification. The owner-reported dashboard reload after `dashboard integration commit` is recorded separately and was not independently reproduced because Codex's browser bridge was unavailable. See [evidence/04-test.md](evidence/04-test.md) and [evidence/05-review.md](evidence/05-review.md) for details.
 
-After signing in, open **Manuscripts** to create, view, edit, archive/restore, or delete your records. Search matches manuscript titles; status, archive visibility, sort field, and sort direction are available above the list. The dashboard's **New manuscript** button opens the creation form. The API uses the current Supabase session and filters operations by the verified user; the database RLS policies remain enabled. Archive sets `archived_at` and preserves the manuscript's workflow status. Delete asks for confirmation and cascades to linked submissions and their dependent records.
+## Evidence pack
 
-For manual live CRUD verification, use a dedicated test account and synthetic titles/details in a development or test Supabase project. Create a manuscript, confirm it appears in the list and dashboard navigation, open it, edit and save the title/description/status, search and filter it, archive it and check the Archived list, restore it, then delete it after the confirmation prompt and confirm it no longer appears. To check user scoping, sign in as a second test account and confirm the first account's synthetic record is not listed and its detail URL returns not found. Do not use confidential manuscript content for this check.
-
-## Citation management and DOI checks
-
-Open **Citations** to add, search, filter by manuscript, edit, or delete citation records. Each citation belongs to one manuscript and stores title, authors, publication year, journal, volume, issue, pages, DOI, and URL. DOI values are normalized and duplicates are rejected within a manuscript. Use **Check DOI with Crossref** to retrieve public deposited metadata. The result reports Not checked, Matched, Mismatch, Not found, or Unavailable; it describes correspondence with the Crossref record, not scholarly correctness. Use **Use Crossref metadata** to copy the suggested fields into the form, review them, then save. If the lookup is unavailable, continue with manual entry.
-
-For manual live verification, apply the `20261201120000_phase_4_citations.sql` migration to a dedicated development/test Supabase project, sign in, and create a synthetic manuscript if needed. Add one citation with the bibliographic fields and a DOI; confirm it appears under the selected manuscript, then edit, search/filter, and delete it. Try adding the same DOI again to that manuscript, including as a DOI URL or with different letter casing, and confirm it is rejected. For Crossref, check a known public DOI and inspect the returned status and fields; select **Use Crossref metadata**, review the populated form, and save only after confirming. Also try an invalid or unavailable DOI and confirm the record remains manually editable. Do not use confidential manuscript text or credentials for these checks. Live Supabase and Crossref verification should be recorded separately from automated test results.
-
-## Journal submission tracking
-
-Open **Submissions** to create, edit, list, search, filter, sort, or delete journal submission records. Each attempt belongs to one manuscript and records journal name, manuscript version, status, submission date, expected decision date, decision date, and revision deadline. The status workflow shows Planned → Submitted → Under review → Revision requested, followed by Accepted, Rejected, or Withdrawn as terminal outcomes. Dates are optional and checked for valid calendar values and chronological order. Deleting a submission cascades to its reviewer comments and revision tasks after confirmation. Requests use the signed-in Supabase session and the existing row-level security policy; no service-role client is used.
-
-For manual live verification, use a dedicated development/test Supabase project and a synthetic manuscript. Open **Submissions**, create a Planned record with journal, version, and dates; confirm it is linked to the selected manuscript and appears in the list and workflow. Edit its status through Submitted, Under review, Revision requested, then Accepted (or test Rejected and Withdrawn on separate records). Edit journal/version/dates, check search by journal and version, filter by manuscript and status, and sort by journal, status, and each date. Try a malformed date and dates out of chronological order and confirm the form shows a validation error. Delete a test submission after confirming the prompt. If verifying isolation, sign in as a second test account and confirm the first user's records are not listed or editable. Use only synthetic records and record live outcomes separately; automated tests do not verify a hosted Supabase session.
-
-## Deadline management
-
-Open **Deadlines** to see expected journal decisions, submission revision deadlines, and revision-task due dates from the signed-in user's records. Choose **List** for Overdue, Due today, Upcoming, and Completed groups, or **Calendar** for a month view. Filter by manuscript, deadline type, or deadline status; each row/event links to its submission or revision-task workspace. Date fields are stored as date-only calendar values encoded at UTC noon and displayed by their date component; “today” and calendar navigation use the browser's local calendar date, so records do not shift to a neighboring day across time zones. Completed tasks and submissions in terminal status are shown under Completed; archived manuscript deadlines are also completed.
-
-For manual verification, use a dedicated test account and synthetic manuscript/submission/task records. Create an expected-decision date, revision deadline, and task due date for yesterday, today, and tomorrow in local calendar dates; confirm they land in Overdue, Due today, and Upcoming and appear on the matching calendar days. Mark a task complete and confirm Completed; set a submission to Accepted/Rejected/Withdrawn and verify its dates are completed. Check each filter and each link, then repeat with a second test account to confirm records do not cross accounts. Change the browser time zone and confirm stored date-only values remain on the same calendar date while “today” follows the local date. Automated tests cover classification boundaries and date-key handling; this checklist is required for hosted Supabase, browser, responsive, and timezone verification.
-
-## Reviewer comments and revision tasks
-
-Open **AI Reviewer Assistant** to save, edit, and delete reviewer comments linked to a submission. Add manual revision tasks at any time, set or change deadlines, mark tasks complete or reopen them, and delete them. Deleting a comment detaches it from linked tasks without deleting task text. Data is scoped to the signed-in user through Supabase RLS.
-
-AI drafting is a separate, explicit action from one selected comment. The interface explains the configured provider's data handling and requires a per-request opt-in. The request sends only that comment; it includes no manuscript, other comments, reviewer label, or account details. With OpenAI, the Responses API request disables storage, and OpenAI says API content is not used for model training by default; abuse-monitoring logs may retain content for up to 30 days, with exceptions described in its [data controls documentation](https://developers.openai.com/api/docs/guides/your-data). With Groq, inference content is not retained by default, but may be temporarily logged for reliability or abuse investigation for up to 30 days (or longer if legally required); usage metadata that excludes inputs and outputs is retained. Review [Groq data controls](https://console.groq.com/docs/your-data) and your organization's current settings and terms before sending confidential feedback. AI drafts stay in the browser until you edit and explicitly accept each task; unaccepted drafts and prompts are not persisted by ResearchFlow. Accepted AI tasks are stored like manual tasks and clearly retain their source label.
-
-The feature fails closed unless `AI_ENABLED=true`, `AI_PROVIDER` is `openai` or `groq`, the selected provider's server-side key (`OPENAI_API_KEY` or `GROQ_API_KEY`), service-role key, and chosen model are supplied, current input/output prices are recorded, and pricing was verified within the last 30 days. Set `AI_MODEL` to a model currently supporting strict JSON Schema output. Groq's official [Structured Outputs documentation](https://console.groq.com/docs/structured-outputs) currently lists `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, and `meta-models/muse-spark-open` among models supporting strict mode; the runtime only permits this documented set for Groq. Verify availability before configuring it. Groq's [rate-limit documentation](https://console.groq.com/docs/rate-limits) provides separate Free and Developer plan views, lists limits per model, states limits apply at organization level, and directs users to their console for exact account limits. Its model-specific table lists 30 requests/minute, 1,000 requests/day, 8,000 tokens/minute, and 200,000 tokens/day for GPT-OSS 20B and 120B in the Free plan view. These are provider rate limits, separate from ResearchFlow's per-user daily request/monthly estimated spend caps; confirm the current limits shown for your own Groq organization before use. Groq's [model pages](https://console.groq.com/docs/models) provide current model pricing; use the selected model's listed rates in `AI_INPUT_PRICE_PER_1M_USD` and `AI_OUTPUT_PRICE_PER_1M_USD` (do not assume free-tier availability means an account is unlimited or that paid-plan rates will remain unchanged). Record the check date in `AI_PRICING_VERIFIED_AT`. Set `AI_MAX_INPUT_CHARS`, `AI_MAX_OUTPUT_TOKENS`, `AI_DAILY_REQUEST_LIMIT`, and `AI_MONTHLY_SPEND_LIMIT_USD` to positive limits. The server reserves the bounded maximum cost before the call, blocks when daily/monthly limits are reached, reconciles provider-reported usage when available, uses a timeout, and does not retry automatically. The counter RPCs accept calls only from the server's service-role client; authenticated users cannot edit their own counters or increase limits through the API. If setup is missing, stale, unavailable, or over limit, add tasks manually. Never expose either provider key or `SUPABASE_SERVICE_ROLE_KEY` to browser code. Do not configure or invoke AI for confidential material until your provider and organizational privacy review permits it.
-
-Automated AI tests use injected mocked OpenAI and Groq SDK responses and synthetic comments; they do not contact either provider or incur API charges. Before any live use, apply migrations to a dedicated test project, configure a deliberately small budget, and verify an opt-in request, accepted/discarded drafts, over-limit fallback, provider outage fallback, and per-user isolation. No live AI or hosted Supabase scenario is represented as verified by these automated checks.
-
-For a manual synthetic-data walkthrough, create a comment on a test submission, edit it, request and discard one AI draft, then request another, edit and accept one task, and confirm it appears only after acceptance. Add a separate task manually; edit its deadline, mark it done, reopen it, then delete it. Delete a comment and confirm saved tasks remain with their comment association cleared. With a temporary test budget, exercise daily/monthly limit responses and an unavailable provider; both should leave manual entry usable. Repeat records under a second test user and confirm they are not visible across accounts. Do not put API keys in browser variables, source, screenshots, or logs.
-
-## Application structure
-
-- `src/app/` contains App Router pages, authenticated manuscript, citation, submission, reviewer-comment, revision-task, and AI draft API routes, auth actions, callback handling, and global styles.
-- `src/components/` contains shared workspace, auth, manuscript, citation, submission, and reviewer-assistant UI.
-- `src/lib/supabase/` contains browser/server clients, public config, and server-side identity checks.
-- `src/lib/schemas/` contains Zod validation. `src/lib/crossref/` and `src/lib/ai/` contain server-only external-service adapters.
-- `supabase/migrations/` contains versioned SQL; `tests/` covers schema/RLS, auth, manuscript, citation, Crossref, submission, and mocked reviewer-assistant behavior.
+The [Codex Evidence Pack index](evidence/README.md) links the lifecycle evidence and distinguishes automated verification from owner-reported results and unverified deployment checks.
