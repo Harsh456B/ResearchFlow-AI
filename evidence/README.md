@@ -12,6 +12,7 @@ This index links the recorded project lifecycle evidence. It distinguishes code/
 | [Test](04-test.md) | Stage 4 checks: 39 tests, lint, type-check, and production build passed; a local signed-out request redirected to `/login`. The dashboard reload after `dashboard integration commit` is owner-reported, including the local date and displayed counts/deadline, with no hydration error reported. Codex's browser bridge was unavailable. Dedicated-account browser E2E and live cross-account isolation remain unverified. |
 | [Review](05-review.md) | Stage 5 code/security review of authentication, ownership/RLS, AI controls, and secret/data handling. No confirmed code defect was found. It records the public-registration plus per-account AI spend risk and its outstanding deployment controls. Checks passed: 39 tests, lint, type-check, build, and the documented tracked-file credential-pattern scan. Browser E2E and live cross-account isolation remain unverified. |
 | [Document](06-document.md) | Stage 6 documentation work, repository cross-checks, verification outcomes, and remaining limitations. |
+| [Ship preparation](07-ship.md) | Stage 7 preparation from commit `source commit (redacted)`: branch/remotes, redacted tracked-file/history privacy findings, 39 tests and quality checks, production build/start smoke test, setup limitations, publication readiness, and pending deployment/browser checks. |
 
 The project-facing setup and use guide is the [README](../README.md). Source lifecycle documents: [Understand](../docs/01-understand.md) and [Plan](../docs/02-plan.md).
 
@@ -23,6 +24,7 @@ The project-facing setup and use guide is the [README](../README.md). Source lif
 - **Automated checks:** the latest recorded run in Stage 4/5 passed 7 Vitest files / 39 tests, `npm run lint`, `npm run typecheck`, and `npm run build`. Stage 4 also verified a local signed-out redirect to `/login`. These checks do not verify a hosted Supabase session.
 - **Review:** the source review found authentication and RLS boundaries in place and no confirmed code-level owner-data bypass. The separate deployment risk is that open registration plus per-account AI quotas does not bound total provider spend across accounts. Supabase signup restrictions and provider-side organization budgets remain deployment controls, not verified results.
 - **Unverified:** dedicated-account browser E2E, live cross-account isolation, hosted auth/RLS settings, deployed migration state, responsive and keyboard/accessibility review, and live provider budget/error behavior remain unverified. The computer-use bridge failure and the owner's distinct reload report are both preserved in [Stage 4 evidence](04-test.md).
+- **Ship preparation:** the production app built and started locally from the verified documentation commit; login returned 200 and signed-out home redirected to login. The history scan found no listed common credential/token patterns, but did find personal attribution and owner-specific workflow metadata that should be reviewed before public publication. No remote is configured; hosted deployment and browser checks remain pending.
 
 ## Recorded models and capabilities
 
